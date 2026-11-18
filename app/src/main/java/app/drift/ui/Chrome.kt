@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -159,17 +157,24 @@ class RubberBand(private val maxPx: Float, private val scope: CoroutineScope) : 
     }
 }
 
-/** A scrolling area with the rubber band: [content] fills the box and moves with the stretch. */
+/**
+ * Puts the rubber band on a whole page: anything that scrolls inside this element stretches *it*
+ * when it runs out of list, so the giant title and the headings travel with the rows (and the part
+ * of the title tucked past the corner comes into view). Put it on the page's root, outside any
+ * scrolling modifier.
+ */
 @Composable
-fun Rubber(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun Modifier.rubber(): Modifier {
     val uPx = with(LocalDensity.current) { 1.u.toPx() }
     val scope = rememberCoroutineScope()
     val rb = remember(uPx) { RubberBand(260f * uPx, scope) }
-    CompositionLocalProvider(LocalOverscrollFactory provides null) {
-        Box(modifier.clipToBounds().nestedScroll(rb)) {
-            Box(Modifier.fillMaxSize().graphicsLayer { translationY = rb.value }) { content() }
-        }
-    }
+    return this.nestedScroll(rb).graphicsLayer { translationY = rb.value }
+}
+
+/** A scrolling area with the rubber band: [content] fills the box and moves with the stretch. */
+@Composable
+fun Rubber(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(modifier.clipToBounds().rubber()) { Box(Modifier.fillMaxSize()) { content() } }
 }
 
 // ------------------------------------------------------------------------------------ circled icons
@@ -257,16 +262,16 @@ fun RowLine(
     right: String? = null, titleColor: Color = D.txt, trailing: (@Composable () -> Unit)? = null, onTap: (() -> Unit)?,
 ) {
     Row(
-        Modifier.fillMaxWidth().then(if (onTap != null) Modifier.tap(onTap) else Modifier).padding(vertical = 8.u),
+        Modifier.fillMaxWidth().then(if (onTap != null) Modifier.tap(onTap) else Modifier).padding(vertical = 9.u),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.u),
     ) {
-        if (art != null) AlbumArt(lib, art, 42f, Modifier.clip(RoundedCornerShape(6.u)))
+        if (art != null) AlbumArt(lib, art, 46f, Modifier.clip(RoundedCornerShape(6.u)))
         Column(Modifier.weight(1f)) {
-            BasicText(title, style = mt(15.5f, titleColor, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub != null) BasicText(sub, style = mt(12f, D.mute), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(title, style = dq(22f, titleColor, track = -0.3f, lh = 1.15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) BasicText(sub, style = dq(13f, D.mute, lh = 1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (right != null) BasicText(right, style = mt(12f, D.mute).copy(fontFeatureSettings = "tnum"))
+        if (right != null) BasicText(right, style = mt(12.5f, D.mute).copy(fontFeatureSettings = "tnum"))
         trailing?.invoke()
     }
 }

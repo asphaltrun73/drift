@@ -80,6 +80,8 @@ fun DriftApp(app: AppState) {
         CompositionLocalProvider(
             LocalK provides k, LocalSkin provides app.skin, LocalAccent provides app.accent,
             LocalPal provides app.palette, LocalTone provides app.tone,
+            // Drift's own rubber band replaces Android's stretch-and-glow everywhere.
+            androidx.compose.foundation.LocalOverscrollFactory provides null,
         ) {
             NpBackdrop(app)
             Pages(app, Modifier.fillMaxSize().padding(top = STATUS_H.u))

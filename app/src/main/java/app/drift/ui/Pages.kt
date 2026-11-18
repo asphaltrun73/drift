@@ -11,12 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,33 +88,31 @@ fun ArtistPage(app: AppState, sc: ArtistScreen) {
     val a = sc.artist
     val acc = LocalAccent.current
     val lib = app.library.library
-    Rubber(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(sc.scroll).padding(bottom = 80.u)) {
-            Hero(app, a.albums.first().cover, "artist") {
-                Column {
-                    BasicText(nameText(a.name.lowercase(), acc.color), style = dq(30f, D.txt, track = -0.6f, lh = 1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    BasicText("${a.albums.size} album${if (a.albums.size > 1) "s" else ""} · ${a.songs.size} songs", Modifier.padding(top = 4.u), style = mt(12f, D.soft))
-                }
+    Column(Modifier.fillMaxSize().rubber().verticalScroll(sc.scroll).padding(bottom = 80.u)) {
+        Hero(app, a.albums.first().cover, "artist") {
+            Column {
+                BasicText(nameText(a.name.lowercase(), acc.color), style = dq(30f, D.txt, track = -0.6f, lh = 1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                BasicText("${a.albums.size} album${if (a.albums.size > 1) "s" else ""} · ${a.songs.size} songs", Modifier.padding(top = 4.u), style = mt(12f, D.soft))
             }
-            Actions {
-                Pill("Play all", Line.Play, primary = true, iconScale = 0.55f) { app.play(a.songs, 0) }
-                Pill("Shuffle", Line.Shuffle, primary = false, iconScale = 0.8f) { if (!app.prefs.shuffle) app.toggleShuffle(); app.play(a.songs.shuffled(), 0) }
-                val pinned = app.isPinned(a)
-                Pill(if (pinned) "Pinned" else "Pin", Line.Pin, primary = pinned) { app.togglePin(a) }
-            }
-            Kick("albums", Modifier.padding(start = 16.u, top = 14.u, bottom = 8.u))
-            Column(Modifier.padding(horizontal = 16.u)) {
-                a.albums.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.u)) {
-                        for (al in row) {
-                            Column(Modifier.weight(1f).padding(bottom = 12.u).tap { app.openAlbum(al) }) {
-                                AlbumArtFill(lib, al.cover, Modifier.clip(RoundedCornerShape(8.u)))
-                                BasicText(al.title, Modifier.padding(top = 5.u), style = mt(11.5f, D.txt, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                BasicText(if (al.year > 0) al.year.toString() else " ", style = mt(10.5f, D.mute), maxLines = 1)
-                            }
+        }
+        Actions {
+            Pill("Play all", Line.Play, primary = true, iconScale = 0.55f) { app.play(a.songs, 0) }
+            Pill("Shuffle", Line.Shuffle, primary = false, iconScale = 0.8f) { if (!app.prefs.shuffle) app.toggleShuffle(); app.play(a.songs.shuffled(), 0) }
+            val pinned = app.isPinned(a)
+            Pill(if (pinned) "Pinned" else "Pin", Line.Pin, primary = pinned) { app.togglePin(a) }
+        }
+        Kick("albums", Modifier.padding(start = 16.u, top = 14.u, bottom = 8.u))
+        Column(Modifier.padding(horizontal = 16.u)) {
+            a.albums.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.u)) {
+                    for (al in row) {
+                        Column(Modifier.weight(1f).padding(bottom = 12.u).tap { app.openAlbum(al) }) {
+                            AlbumArtFill(lib, al.cover, Modifier.clip(RoundedCornerShape(8.u)))
+                            BasicText(al.title, Modifier.padding(top = 5.u), style = dq(13f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            BasicText(if (al.year > 0) al.year.toString() else " ", style = dq(11.5f, D.mute, lh = 1.2f), maxLines = 1)
                         }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -129,52 +129,50 @@ fun AlbumPage(app: AppState, sc: AlbumScreen) {
     val cur = app.player.current
     val minutes = Math.round(al.tracks.sumOf { it.durationMs } / 60_000.0)
     val multiDisc = remember(al) { al.tracks.map { it.disc }.distinct().size > 1 }
-    Rubber(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = sc.scroll, contentPadding = PaddingValues(bottom = 80.u)) {
-            item(key = "head") {
-                Column {
-                    Hero(app, al.cover, "album") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.u), verticalAlignment = Alignment.Bottom) {
-                            AlbumArt(lib, al.cover, 128f, Modifier.clip(RoundedCornerShape(10.u)))
-                            Column(Modifier.padding(bottom = 2.u)) {
-                                BasicText(al.title.lowercase(), style = dq(30f, D.txt, track = -0.6f, lh = 1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                BasicText(
-                                    al.artist, Modifier.padding(top = 4.u).tap { lib.artists.firstOrNull { it.name == al.artist }?.let { app.openArtist(it) } },
-                                    style = mt(12f, D.soft).copy(textDecoration = TextDecoration.Underline), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                                val meta = listOfNotNull(al.year.takeIf { it > 0 }?.toString(), al.genre.takeIf { it != LibraryBuilder.UNKNOWN_GENRE }, "$minutes min")
-                                BasicText(meta.joinToString(" · "), Modifier.padding(top = 4.u), style = mt(12f, D.soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                BasicText(
-                                    app.albumFormat(al),
-                                    Modifier.padding(top = 6.u).clip(RoundedCornerShape(6.u)).background(acc.color.copy(alpha = 0.16f)).padding(horizontal = 7.u, vertical = 3.u),
-                                    style = mt(10.5f, acc.color, 600, track = 0.63f), maxLines = 1,
-                                )
-                            }
+    LazyColumn(Modifier.fillMaxSize().rubber(), state = sc.scroll, contentPadding = PaddingValues(bottom = 80.u)) {
+        item(key = "head") {
+            Column {
+                Hero(app, al.cover, "album") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.u), verticalAlignment = Alignment.Bottom) {
+                        AlbumArt(lib, al.cover, 128f, Modifier.clip(RoundedCornerShape(10.u)))
+                        Column(Modifier.padding(bottom = 2.u)) {
+                            BasicText(al.title.lowercase(), style = dq(30f, D.txt, track = -0.6f, lh = 1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            BasicText(
+                                al.artist, Modifier.padding(top = 4.u).tap { lib.artists.firstOrNull { it.name == al.artist }?.let { app.openArtist(it) } },
+                                style = mt(12f, D.soft).copy(textDecoration = TextDecoration.Underline), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            val meta = listOfNotNull(al.year.takeIf { it > 0 }?.toString(), al.genre.takeIf { it != LibraryBuilder.UNKNOWN_GENRE }, "$minutes min")
+                            BasicText(meta.joinToString(" · "), Modifier.padding(top = 4.u), style = mt(12f, D.soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            BasicText(
+                                app.albumFormat(al),
+                                Modifier.padding(top = 6.u).clip(RoundedCornerShape(6.u)).background(acc.color.copy(alpha = 0.16f)).padding(horizontal = 7.u, vertical = 3.u),
+                                style = mt(10.5f, acc.color, 600, track = 0.63f), maxLines = 1,
+                            )
                         }
                     }
-                    Actions {
-                        Pill("Play", Line.Play, primary = true, iconScale = 0.55f) { app.play(al.tracks, 0) }
-                        Pill("Shuffle", Line.Shuffle, primary = false, iconScale = 0.8f) { if (!app.prefs.shuffle) app.toggleShuffle(); app.play(al.tracks.shuffled(), 0) }
-                        val pinned = app.isPinned(al)
-                        Pill(if (pinned) "Pinned" else "Pin", Line.Pin, primary = pinned) { app.togglePin(al) }
-                    }
-                    Spacer(Modifier.height(4.u))
                 }
+                Actions {
+                    Pill("Play", Line.Play, primary = true, iconScale = 0.55f) { app.play(al.tracks, 0) }
+                    Pill("Shuffle", Line.Shuffle, primary = false, iconScale = 0.8f) { if (!app.prefs.shuffle) app.toggleShuffle(); app.play(al.tracks.shuffled(), 0) }
+                    val pinned = app.isPinned(al)
+                    Pill(if (pinned) "Pinned" else "Pin", Line.Pin, primary = pinned) { app.togglePin(al) }
+                }
+                Spacer(Modifier.height(4.u))
             }
-            items(al.tracks.size) { i ->
-                val t = al.tracks[i]
-                val playing = cur?.id == t.id
-                val c = if (playing) acc.color else D.txt
-                Row(
-                    Modifier.fillMaxWidth().tap { app.play(al.tracks, i) }.padding(horizontal = 16.u, vertical = 8.u),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.u),
-                ) {
-                    val n = if (t.number > 0) (if (multiDisc) "${t.disc}-${t.number}" else "${t.number}") else "${i + 1}"
-                    BasicText(n, Modifier.width(if (multiDisc) 34.u else 26.u), style = mt(13f, if (playing) acc.color else D.mute).copy(fontFeatureSettings = "tnum"))
-                    BasicText(t.title, Modifier.weight(1f), style = mt(15.5f, c, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    BasicText(duration(t.durationMs), style = mt(12f, D.mute).copy(fontFeatureSettings = "tnum"))
-                }
+        }
+        items(al.tracks.size) { i ->
+            val t = al.tracks[i]
+            val playing = cur?.id == t.id
+            val c = if (playing) acc.color else D.txt
+            Row(
+                Modifier.fillMaxWidth().tap { app.play(al.tracks, i) }.padding(horizontal = 16.u, vertical = 7.u),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.u),
+            ) {
+                val n = if (t.number > 0) (if (multiDisc) "${t.disc}-${t.number}" else "${t.number}") else "${i + 1}"
+                BasicText(n, Modifier.width(if (multiDisc) 34.u else 26.u), style = mt(13f, if (playing) acc.color else D.mute).copy(fontFeatureSettings = "tnum"))
+                BasicText(t.title, Modifier.weight(1f), style = dq(21f, c, track = -0.3f, lh = 1.15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(duration(t.durationMs), style = mt(12f, D.mute).copy(fontFeatureSettings = "tnum"))
             }
         }
     }
@@ -182,18 +180,32 @@ fun AlbumPage(app: AppState, sc: AlbumScreen) {
 
 // ------------------------------------------------------------------------------------ lists
 
-/** The giant title as the first thing in a scrolling page, with room under it for the rows. */
+/** The space a page-level giant title leaves above the rows. */
+private const val MEGA_H = 88f
+
+/**
+ * The giant title, drawn *outside* the scrolling list so that the part of it tucked past the
+ * corner comes into view when the page is pulled down. It rides up with the rows until it is gone.
+ */
 @Composable
-private fun MegaHead(title: String) {
-    Box(Modifier.fillMaxWidth().height(88.u)) { Mega(title.lowercase()) }
+private fun MegaHead(title: String, scrolled: () -> Float) {
+    Mega(title.lowercase(), Modifier.graphicsLayer { translationY = -scrolled() })
 }
+
+/** How far a list has travelled from its very top (a big number once the first row is past). */
+private fun LazyListState.fromTop(): Float =
+    if (firstVisibleItemIndex == 0) firstVisibleItemScrollOffset.toFloat() else 100_000f
+
+private fun LazyGridState.fromTop(): Float =
+    if (firstVisibleItemIndex == 0) firstVisibleItemScrollOffset.toFloat() else 100_000f
 
 /** Playlists, folders: rows under a giant title. */
 @Composable
 fun EntriesPage(app: AppState, sc: EntriesScreen) {
     val grid = rememberLazyGridState()
-    Rubber(Modifier.fillMaxSize()) {
-        EntryGrid(app, sc.entries, grid, top = 0f, header = { Box(Modifier.offset(x = (-16).u)) { MegaHead(sc.title) } })
+    Box(Modifier.fillMaxSize().rubber()) {
+        MegaHead(sc.title) { grid.fromTop() }
+        EntryGrid(app, sc.entries, grid, top = MEGA_H)
     }
 }
 
@@ -203,9 +215,12 @@ fun ListPage(app: AppState, sc: ListScreen) {
     val acc = LocalAccent.current
     val items = sc.items
     val lib = app.library.library
-    Rubber(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = sc.scroll, contentPadding = PaddingValues(start = 16.u, end = 16.u, bottom = 80.u)) {
-            item(key = "mega") { Box(Modifier.offset(x = (-16).u)) { MegaHead(sc.title) } }
+    Box(Modifier.fillMaxSize().rubber()) {
+        MegaHead(sc.title) { sc.scroll.fromTop() }
+        LazyColumn(
+            Modifier.fillMaxSize(), state = sc.scroll,
+            contentPadding = PaddingValues(start = 16.u, end = 16.u, top = MEGA_H.u, bottom = 80.u),
+        ) {
             items(items.size) { k ->
                 val it = items[k]
                 val color = if (it.check || it.glyph == Glyph.Play) acc.color else D.txt
@@ -225,9 +240,10 @@ fun ListPage(app: AppState, sc: ListScreen) {
 @Composable
 fun SettingsPage(app: AppState, sc: SettingsScreen) {
     val acc = LocalAccent.current
-    Rubber(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().rubber()) {
+        MegaHead("settings") { sc.scroll.value.toFloat() }
         Column(Modifier.fillMaxSize().verticalScroll(sc.scroll).padding(bottom = 80.u)) {
-            MegaHead("settings")
+            Spacer(Modifier.height(MEGA_H.u))
             Column(Modifier.padding(horizontal = 16.u)) {
                 SetRow("Accent", acc.name, null, null)
                 Row(Modifier.padding(top = 4.u, bottom = 12.u), horizontalArrangement = Arrangement.spacedBy(8.u)) {
@@ -253,13 +269,13 @@ fun SettingsPage(app: AppState, sc: SettingsScreen) {
 @Composable
 private fun SetRow(label: String, sub: String?, toggle: Boolean?, onTap: (() -> Unit)?) {
     Row(
-        Modifier.fillMaxWidth().then(if (onTap != null) Modifier.tap(onTap) else Modifier).padding(vertical = 12.u),
+        Modifier.fillMaxWidth().then(if (onTap != null) Modifier.tap(onTap) else Modifier).padding(vertical = 10.u),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.u),
     ) {
         Column(Modifier.weight(1f)) {
-            BasicText(label, style = mt(15.5f, D.txt, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!sub.isNullOrEmpty()) BasicText(sub, style = mt(12f, D.mute), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BasicText(label, style = dq(20f, D.txt, track = -0.3f, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!sub.isNullOrEmpty()) BasicText(sub, style = dq(13f, D.mute, lh = 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (toggle != null && onTap != null) Sw(toggle, onClick = onTap)
     }
@@ -276,7 +292,7 @@ fun SearchPage(app: AppState, sc: SearchScreen) {
     val focus = remember { FocusRequester() }
     val grid = rememberLazyGridState()
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().rubber()) {
         Mega("search")
         Column(Modifier.fillMaxSize().padding(top = 80.u)) {
             BasicTextField(
@@ -293,7 +309,7 @@ fun SearchPage(app: AppState, sc: SearchScreen) {
                     }
                 },
             )
-            Rubber(Modifier.weight(1f)) { EntryGrid(app, entries, grid) }
+            Box(Modifier.weight(1f)) { EntryGrid(app, entries, grid) }
         }
     }
 }

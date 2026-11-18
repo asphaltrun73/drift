@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,7 +86,9 @@ fun PivotPage(app: AppState, sc: PivotScreen) {
     }
     val drag = remember { Animatable(0f) }     // the finger's sideways travel, px
 
-    Box(Modifier.fillMaxSize().clipToBounds()) {
+    // The whole page stretches on overscroll — title, headings and rows together — so pulling down
+    // at the top of a list brings the tucked-away top of "music" into view.
+    Box(Modifier.fillMaxSize().rubber()) {
         Mega("music", Modifier.graphicsLayer { translationX = drag.value * 0.24f })
         Row(
             Modifier.padding(top = 74.u).wrapContentWidth(unbounded = true, align = Alignment.Start)
@@ -151,7 +152,7 @@ fun PivotPage(app: AppState, sc: PivotScreen) {
             key(item) {
                 val enter = remember { Animatable(if (sc.shift == 0) 1f else 0f) }
                 LaunchedEffect(Unit) { if (enter.value < 1f) enter.animateTo(1f, tween(300, easing = Glide)) }
-                Rubber(
+                Box(
                     Modifier.fillMaxSize().graphicsLayer {
                         val p = enter.value
                         translationX = sc.shift * 60f * uPx * (1f - p)
@@ -199,7 +200,7 @@ internal fun EntryCell(app: AppState, e: Entry, onLetter: () -> Unit) {
     when (e) {
         is Entry.Letter -> BasicText(
             e.letter, Modifier.padding(top = 10.u, bottom = 2.u).tap(onLetter),
-            style = dq(24f, acc.color, lh = 1.2f),
+            style = dq(27f, acc.color, lh = 1.2f),
         )
         is Entry.Header -> Kick(e.text, Modifier.padding(top = 18.u, bottom = 4.u))
         is Entry.Line -> RowLine(
@@ -210,8 +211,8 @@ internal fun EntryCell(app: AppState, e: Entry, onLetter: () -> Unit) {
         )
         is Entry.AlbumCell -> Column(Modifier.padding(bottom = 12.u).tap(e.action)) {
             AlbumArtFill(lib, e.album.cover, Modifier.clip(RoundedCornerShape(8.u)))
-            BasicText(e.album.title, Modifier.padding(top = 5.u), style = mt(11.5f, D.txt, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicText(e.sub, style = mt(10.5f, D.mute), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(e.album.title, Modifier.padding(top = 5.u), style = dq(13f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(e.sub, style = dq(11.5f, D.mute, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
