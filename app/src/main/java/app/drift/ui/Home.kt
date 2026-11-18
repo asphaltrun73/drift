@@ -1,0 +1,361 @@
+package app.drift.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import app.drift.AppState
+import app.drift.data.Album
+import app.drift.data.Library
+import app.drift.folderEntries
+import app.drift.nav.EntriesScreen
+import app.drift.nav.HomeScreen
+import app.drift.nav.Pivot
+import app.drift.playlistEntries
+import app.drift.playlists
+import app.drift.shuffleAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.random.Random
+
+/*
+ * Home: "DRIFT" and four big lowercase words over a wall of album covers that slowly turn over.
+ * Drag left (or tap the marks at the right edge) for the shelves: pinned, recent, new.
+ */
+
+private const val SHELF_W = 320f
+
+@Composable
+fun HomePage(app: AppState, home: HomeScreen) {
+    val uPx = with(LocalDensity.current) { 1.u.toPx() }
+    val max = SHELF_W * uPx
+    val x = remember { Animatable(if (home.shelves) -max else 0f) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(home.shelves) {
+        val to = if (home.shelves) -max else 0f
+        if (x.value != to) x.animateTo(to, tween(420, easing = Glide))
+    }
+    Box(
+        Modifier.fillMaxSize().clipToBounds()
+            .pointerInput(max) {
+                val slop = 8f * uPx
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val vt = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+                    val x0 = x.value
+                    var dx = 0f
+                    var dy = 0f
+                    var locked = false
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!c.pressed) break
+                        if (c.isConsumed && !locked) return@awaitEachGesture     // a shelf row scrolled
+                        dx += c.position.x - c.previousPosition.x
+                        dy += c.position.y - c.previousPosition.y
+                        vt.addPosition(c.uptimeMillis, c.position)
+                        if (!locked) {
+                            if (abs(dy) > slop && abs(dy) >= abs(dx)) return@awaitEachGesture
+                            if (abs(dx) > slop) locked = true
+                        }
+                        if (locked) {
+                            c.consume()
+                            var v = x0 + dx
+                            if (v > 0f) v *= 0.3f
+                            if (v < -max) v = -max + (v + max) * 0.3f
+                            scope.launch { x.snapTo(v) }
+                        }
+                    }
+                    if (!locked) return@awaitEachGesture
+                    val vel = vt.calculateVelocity().x / uPx / 1000f
+                    val open = if (abs(vel) > 0.35f) vel < 0 else x.value < -max / 2f
+                    if (open != home.shelves) home.shelves = open
+                    else scope.launch { x.animateTo(if (open) -max else 0f, tween(420, easing = Glide)) }
+                }
+            }
+    ) {
+        Row(Modifier.fillMaxHeight().wrapContentWidth(unbounded = true, align = Alignment.Start).graphicsLayer { translationX = x.value }) {
+            MenuSide(app, home)
+            Shelves(app, home)
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------ menu
+
+@Composable
+private fun MenuSide(app: AppState, home: HomeScreen) {
+    val acc = LocalAccent.current
+    val lib = app.library.library
+    Box(Modifier.requiredWidth(360.u).fillMaxHeight()) {
+        ArtWall(app, Modifier.offset(y = 22.u))
+        Column(Modifier.padding(top = 22.u)) {
+            BasicText("DRIFT", Modifier.padding(start = 64.u, bottom = 18.u), style = dq(15f, acc.color, track = 4.5f))
+            val words = listOf(
+                Triple("music", lib.tracks.size.takeIf { it > 0 }?.toString()) { app.openPivot(Pivot.Albums) },
+                Triple("playlists", app.playlists(lib).size.takeIf { it > 0 }?.toString()) {
+                    app.openEntries(EntriesScreen("playlists") { app.playlistEntries() })
+                },
+                Triple("folders", null) { app.openEntries(EntriesScreen("folders") { app.folderEntries() }) },
+                Triple("settings", null) { app.openSettings() },
+            )
+            words.forEachIndexed { i, (w, n, go) ->
+                Row(Modifier.padding(bottom = 22.u)) {
+                    // The 64 u margin; beside "music" it holds the circled play button.
+                    Box(Modifier.width(64.u)) {
+                        if (i == 0 && app.player.hasQueue) {
+                            CirclePlay(app.player.isPlaying, 40f, D.txt, Modifier.padding(start = 10.u, top = 9.u).tap { app.openNowPlaying() })
+                        }
+                    }
+                    Row(Modifier.tap(go)) {
+                        BasicText(w, style = dq(52f, D.txt, track = -1.56f, lh = 1f), maxLines = 1, softWrap = false)
+                        if (n != null) BasicText(n, Modifier.padding(start = 6.u), style = dq(20f, acc.color, lh = 1f))
+                    }
+                }
+            }
+        }
+        // The marks at the right edge: the shelves are over there.
+        Column(
+            Modifier.align(Alignment.CenterEnd).padding(top = 120.u, bottom = 90.u).width(22.u).fillMaxHeight()
+                .tap { home.shelves = true },
+            verticalArrangement = Arrangement.spacedBy(5.u, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.End,
+        ) {
+            repeat(3) { Box(Modifier.size(5.u, 26.u).clip(RoundedCornerShape(topStart = 3.u, bottomStart = 3.u)).background(D.ink3)) }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------ art wall
+
+private const val WALL_COLS = 3
+private const val WALL_ROWS = 9
+private const val CELL = 46f
+private val TurnEase = CubicBezierEasing(0.45f, 0.05f, 0.2f, 1f)
+
+/** One cell of the wall: two faces and how many times it has turned (even: face A shows). */
+private class WallCell {
+    var a by mutableStateOf<Album?>(null)
+    var b by mutableStateOf<Album?>(null)
+    var turns by mutableIntStateOf(0)
+    val angle = Animatable(0f)
+}
+
+/** The wall outlives the home page (it keeps its covers when you come back). */
+private object Wall {
+    val cells = List(WALL_COLS * WALL_ROWS) { WallCell() }
+    var lib: Library? = null
+    val order = mutableStateListOf<Album>()
+    var next = 0
+    var last = -1
+
+    fun fill(l: Library) {
+        if (l === lib) return
+        lib = l
+        order.clear(); order.addAll(l.albums.shuffled())
+        next = 0
+        if (order.isEmpty()) { cells.forEach { it.a = null; it.b = null }; return }
+        cells.forEachIndexed { i, c -> c.a = order[i % order.size]; c.b = null; c.turns = 0 }
+        next = cells.size % order.size
+    }
+
+    /** An album not on the wall right now (when the library has enough). */
+    fun fresh(): Album? {
+        if (order.isEmpty()) return null
+        val shown = cells.mapNotNull { if (it.turns % 2 == 0) it.a else it.b }.toHashSet()
+        repeat(order.size) {
+            val al = order[next % order.size]; next++
+            if (al !in shown) return al
+        }
+        return order[next++ % order.size]
+    }
+}
+
+@Composable
+private fun ArtWall(app: AppState, modifier: Modifier) {
+    val lib = app.library.library
+    val uPx = with(LocalDensity.current) { 1.u.toPx() }
+    Wall.fill(lib)
+    // On each beat one cell turns over, slowly, to a cover not already on the wall: a lazier beat
+    // while paused. Only while home is on screen (this effect leaves with the page).
+    LaunchedEffect(Unit) {
+        Wall.cells.forEach { it.angle.snapTo(it.turns * 180f) }
+        delay(1200)
+        while (true) {
+            if (Wall.order.size > 1) {
+                var i: Int
+                do { i = Random.nextInt(Wall.cells.size) } while (i == Wall.last && Wall.cells.size > 1)
+                Wall.last = i
+                val c = Wall.cells[i]
+                if (!c.angle.isRunning) {
+                    val al = Wall.fresh()
+                    val n = c.turns + 1
+                    if (n % 2 == 1) c.b = al else c.a = al
+                    c.turns = n
+                    launch { c.angle.animateTo(n * 180f, tween(2800, easing = TurnEase)) }
+                }
+            }
+            delay((if (app.player.isPlaying) 1100L else 1900L) + Random.nextLong(700))
+        }
+    }
+    val h = WALL_ROWS * CELL
+    Column(
+        modifier.size((WALL_COLS * CELL).u, h.u)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                // The dimming layer over the covers, darker towards the right.
+                drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.45f to Color.Black.copy(alpha = 0.65f), 1f to Color.Black.copy(alpha = 0.76f)))
+                // Shaded off to the right…
+                drawRect(
+                    Brush.horizontalGradient(0f to Color.Black, 0.34f to Color.Black.copy(alpha = 0.8f), 0.66f to Color.Black.copy(alpha = 0.3f), 0.97f to Color.Transparent),
+                    blendMode = BlendMode.DstIn,
+                )
+                // …and, by the same 138 u, up from the bottom of the last row.
+                val H = size.height
+                val f = 138f * uPx
+                fun at(px: Float) = ((H - px) / H).coerceIn(0f, 1f)
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color.Black, at(f) to Color.Black, at(91f * uPx) to Color.Black.copy(alpha = 0.8f),
+                        at(47f * uPx) to Color.Black.copy(alpha = 0.3f), at(4f * uPx) to Color.Transparent, 1f to Color.Transparent,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            },
+    ) {
+        for (r in 0 until WALL_ROWS) {
+            Row {
+                for (col in 0 until WALL_COLS) WallTile(lib, Wall.cells[r * WALL_COLS + col], uPx)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallTile(lib: Library, c: WallCell, uPx: Float) {
+    val ang = c.angle.value
+    val norm = ((ang % 360f) + 360f) % 360f
+    val backShows = norm >= 90f && norm < 270f
+    val al = if (backShows) c.b else c.a
+    Box(
+        Modifier.size(CELL.u).graphicsLayer {
+            rotationY = if (backShows) ang + 180f else ang
+            cameraDistance = 260f * uPx / 72f
+        }
+    ) {
+        if (al != null) AlbumArt(lib, al.cover, CELL)
+    }
+}
+
+// ------------------------------------------------------------------------------------ shelves
+
+@Composable
+private fun Shelves(app: AppState, home: HomeScreen) {
+    val lib = app.library.library
+    Rubber(Modifier.requiredWidth(SHELF_W.u).fillMaxHeight()) {
+        Column(Modifier.fillMaxSize().verticalScroll(home.shelfScroll).padding(start = 6.u, top = 22.u, bottom = 80.u)) {
+            // pinned
+            val pins = app.pins.mapNotNull { p ->
+                when {
+                    p.startsWith("a:") -> p.drop(2).toLongOrNull()?.let { lib.albumById[it] }?.let { al -> ShelfItem(al, al.title, al.artist, round = false) { app.openAlbum(al) } }
+                    p.startsWith("r:") -> lib.artists.firstOrNull { it.name == p.drop(2) }?.let { a -> ShelfItem(a.albums.first(), a.name, "artist", round = true) { app.openArtist(a) } }
+                    else -> null
+                }
+            }
+            ShelfTitle("pinned", pins.size.toString())
+            if (pins.isEmpty()) BasicText("Pin an album or artist and it lands here.", Modifier.padding(top = 10.u, bottom = 30.u), style = mt(12.5f, D.mute))
+            else ShelfRow(lib, pins)
+            // recent
+            ShelfTitle("recent", null)
+            val recent = app.history.mapNotNull { lib.albumById[it] }.distinct().take(10)
+                .mapIndexed { i, al -> ShelfItem(al, al.title, al.artist, round = false, big = i == 0) { app.openAlbum(al) } }
+            ShelfRow(lib, recent, shuffle = { app.shuffleAll() })
+            // new
+            val fresh = remember(lib) { lib.albums.sortedByDescending { al -> al.tracks.maxOf { it.dateAdded } }.take(10) }
+            ShelfTitle("new", "recently added")
+            ShelfRow(lib, fresh.map { al -> ShelfItem(al, al.title, al.artist, round = false) { app.openAlbum(al) } })
+        }
+    }
+}
+
+private class ShelfItem(val album: Album, val title: String, val sub: String, val round: Boolean, val big: Boolean = false, val go: () -> Unit)
+
+@Composable
+private fun ShelfTitle(s: String, small: String?) {
+    Row(Modifier.padding(bottom = 8.u), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.u)) {
+        BasicText(s, style = dq(26f, D.txt, track = -0.26f, lh = 1.1f))
+        if (small != null) BasicText(small, Modifier.padding(bottom = 4.u), style = mt(11f, D.mute, 500))
+    }
+}
+
+@Composable
+private fun ShelfRow(lib: Library, items: List<ShelfItem>, shuffle: (() -> Unit)? = null) {
+    val acc = LocalAccent.current
+    LazyRow(
+        Modifier.fillMaxWidth().padding(bottom = 20.u),
+        contentPadding = PaddingValues(end = 16.u),
+        horizontalArrangement = Arrangement.spacedBy(8.u),
+    ) {
+        items(items.size) { k ->
+            val it = items[k]
+            val w = if (it.big) 150f else 96f
+            Column(Modifier.width(w.u).tap(it.go)) {
+                AlbumArt(lib, it.album.cover, w, Modifier.clip(if (it.round) CircleShape else RoundedCornerShape(10.u)))
+                BasicText(it.title, Modifier.padding(top = 5.u), style = mt(12f, D.txt, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(it.sub, style = mt(11f, D.mute), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (shuffle != null) item {
+            Box(
+                Modifier.size(96.u).clip(RoundedCornerShape(10.u)).background(acc.color).tap(shuffle).padding(10.u),
+                contentAlignment = Alignment.BottomStart,
+            ) { BasicText("shuffle everything", style = dq(19f, acc.ink, lh = 1.05f)) }
+        }
+    }
+}

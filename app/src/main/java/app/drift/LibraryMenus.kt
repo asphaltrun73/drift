@@ -1,0 +1,163 @@
+package app.drift
+
+import app.drift.data.Album
+import app.drift.data.Folder
+import app.drift.data.Genre
+import app.drift.data.Library
+import app.drift.data.LibraryStatus
+import app.drift.data.Sorter
+import app.drift.data.Track
+import app.drift.data.isHiRes
+import app.drift.nav.Glyph
+import app.drift.nav.Item
+import app.drift.nav.ListScreen
+import app.drift.nav.Pivot
+
+/* The library as Drift shows it: the collection's pivot rows, search, and the drill-down lists. */
+
+fun duration(ms: Long): String {
+    val s = (ms / 1000).toInt()
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+}
+
+private fun plural(n: Int, one: String) = "$n $one" + if (n == 1) "" else "s"
+
+/** One row of the music page (or of search results). */
+sealed interface Entry {
+    /** The accent letter that starts a group (tap: the letter grid). */
+    class Letter(val letter: String) : Entry
+    /** A small heading (search results). */
+    class Header(val text: String) : Entry
+    /**
+     * A row: optional cover, the title with a grey line under it, optional right-hand text (a time).
+     * [name]: an artist name, whose last word shows in the accent.
+     */
+    class Line(
+        val title: String, val sub: String?, val accent: Boolean = false,
+        val art: Track? = null, val right: String? = null, val name: Boolean = false,
+        val action: (() -> Unit)?,
+    ) : Entry
+    /** An album in the three-across grid: cover, title, a grey line. */
+    class AlbumCell(val album: Album, val sub: String, val action: () -> Unit) : Entry
+}
+
+/** [items] with a letter square before each new first letter. */
+private fun <T> grouped(items: List<T>, name: (T) -> String, row: (T, Int) -> Entry): List<Entry> {
+    val out = ArrayList<Entry>(items.size + 27)
+    var last = ""
+    items.forEachIndexed { i, it ->
+        val l = Sorter.letter(name(it)).lowercase()
+        if (l != last) { out += Entry.Letter(l); last = l }
+        out += row(it, i)
+    }
+    return out
+}
+
+/** The access / loading / empty states, in one place. */
+private fun AppState.libraryState(): List<Entry>? = when (library.status) {
+    LibraryStatus.NeedsPermission -> listOf(Entry.Line("Allow access", "Drift needs it to read your music", accent = true) { requestAccess() })
+    LibraryStatus.Loading -> listOf(Entry.Line("Reading your library…", null, action = null))
+    LibraryStatus.Ready -> if (library.library.isEmpty) listOf(Entry.Line("No music found", "Add music to the Music folder", action = null)) else null
+}
+
+fun AppState.pivotEntries(p: Pivot): List<Entry> {
+    libraryState()?.let { return it }
+    val lib = library.library
+    return when (p) {
+        Pivot.Albums -> grouped(lib.albums, { it.title }) { al, _ -> Entry.AlbumCell(al, al.artist) { openAlbum(al) } }
+        Pivot.Artists -> grouped(lib.artists, { it.name }) { a, _ ->
+            Entry.Line(a.name, plural(a.albums.size, "album") + " · " + plural(a.songs.size, "song"), name = true) { openArtist(a) }
+        }
+        Pivot.Songs -> grouped(lib.songs, { it.title }) { t, i -> Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs)) { play(lib.songs, i) } }
+        Pivot.Genres -> lib.genres.map { g -> Entry.Line(g.name, plural(g.songs.size, "song"), art = g.songs.firstOrNull()) { openList(genreMenu(g)) } }
+        Pivot.Playlists -> playlistEntries(lib)
+    }
+}
+
+fun AppState.playlistEntries(lib: Library = library.library): List<Entry> {
+    libraryState()?.let { return it }
+    return playlists(lib).map { (name, songs) ->
+        Entry.Line(name, plural(songs.size, "song")) { openList(songList(name, songs, showTime = true)) }
+    }.ifEmpty { listOf(Entry.Line("No playlists", null, action = null)) }
+}
+
+/** The folders page: one row per storage volume. */
+fun AppState.folderEntries(): List<Entry> {
+    libraryState()?.let { return it }
+    return library.library.roots.map { f -> Entry.Line(f.name, plural(f.count, "song")) { openList(folderMenu(f)) } }
+}
+
+/** Smart playlists first (only those with songs), then the device's own playlists. */
+fun AppState.playlists(lib: Library): List<Pair<String, List<Track>>> {
+    val info = library.streamInfo
+    val smart = listOf(
+        "Recently Added" to lib.tracks.sortedByDescending { it.dateAdded }.take(100),
+        "Top Rated" to lib.songs.filter { ratings.get(it) >= 4 },
+        "Hi-Res" to lib.songs.filter { isHiRes(it, info[it.id]) },
+        "Lossless" to lib.songs.filter { it.isFlac || it.ext == "wav" || (it.ext == "m4a" && it.bitrate >= 500_000) },
+    ).filter { it.second.isNotEmpty() }
+    return smart + lib.playlists.map { it.name to it.tracks }
+}
+
+/** Search: artists, albums and songs whose names contain [q]. */
+fun AppState.searchEntries(q: String): List<Entry> {
+    libraryState()?.let { return it }
+    val s = q.trim().lowercase()
+    if (s.isEmpty()) return emptyList()
+    val lib = library.library
+    val out = ArrayList<Entry>()
+    val artists = lib.artists.filter { s in it.name.lowercase() }.take(20)
+    val albums = lib.albums.filter { s in it.title.lowercase() }.take(30)
+    val songs = lib.songs.filter { s in it.title.lowercase() }.take(80)
+    if (artists.isNotEmpty()) { out += Entry.Header("artists"); artists.forEach { a -> out += Entry.Line(a.name, plural(a.albums.size, "album"), name = true) { openArtist(a) } } }
+    if (albums.isNotEmpty()) { out += Entry.Header("albums"); albums.forEach { al -> out += Entry.Line(al.title, al.artist, art = al.cover) { openAlbum(al) } } }
+    if (songs.isNotEmpty()) { out += Entry.Header("songs"); songs.forEachIndexed { i, t -> out += Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs)) { play(songs, i) } } }
+    if (out.isEmpty()) out += Entry.Line("Nothing found", "Try part of a name", action = null)
+    return out
+}
+
+fun AppState.shuffleAll() {
+    val songs = library.library.songs
+    if (songs.isEmpty()) { if (library.status == LibraryStatus.NeedsPermission) requestAccess() else showToast("No music found"); return }
+    if (!prefs.shuffle) toggleShuffle()
+    play(songs.shuffled(), 0)
+}
+
+// ------------------------------------------------------------------------------------ drill-downs
+
+internal fun AppState.genreMenu(g: Genre): ListScreen = ListScreen(g.name) {
+    listOf(Item("play all", plural(g.songs.size, "song"), glyph = Glyph.Play) { play(g.songs.shuffled(), 0) }) +
+        g.artists.map { a -> Item(a.name, plural(a.albums.size, "album"), chevron = true) { openArtist(a) } }
+}
+
+internal fun AppState.folderMenu(f: Folder): ListScreen = ListScreen(f.name) {
+    val lib = library.library
+    buildList {
+        if (f.files.isNotEmpty()) add(Item("play all", plural(f.files.size, "song"), glyph = Glyph.Play) { play(f.files, 0) })
+        for (d in f.folders) {
+            val art = d.album?.let { lib.albumById[it]?.cover }
+            add(Item(d.name, plural(d.count, "song"), chevron = true, art = art, glyph = Glyph.Folder) { openList(folderMenu(d)) })
+        }
+        f.files.forEachIndexed { i, t ->
+            add(Item(t.fileName.substringBeforeLast('.'), duration(t.durationMs), glyph = Glyph.Note) { play(f.files, i) })
+        }
+        if (isEmpty()) add(Item("empty folder", info = true))
+    }
+}
+
+internal fun AppState.songList(title: String, songs: List<Track>, showTime: Boolean): ListScreen = ListScreen(title) {
+    songs.mapIndexed { i, t -> Item(t.title, if (showTime) t.artist + " · " + duration(t.durationMs) else t.artist, glyph = Glyph.Note) { play(songs, i) } }
+}
+
+/** "FLAC · 96 kHz / 24-bit" for a song (falls back to the short label when the header wasn't read). */
+fun AppState.longFormat(t: Track): String {
+    val info = library.streamInfo[t.id]
+    if (t.isFlac && info != null) {
+        val khz = (info.sampleRate / 1000.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it) }
+        return "FLAC · $khz kHz / ${info.bits}-bit"
+    }
+    return app.drift.data.formatLabel(t, info)
+}
+
+/** An album's format line (its first song's). */
+fun AppState.albumFormat(al: Album): String = longFormat(al.cover)

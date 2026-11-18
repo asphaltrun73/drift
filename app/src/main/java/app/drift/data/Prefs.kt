@@ -1,0 +1,54 @@
+package app.drift.data
+
+import android.content.Context
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
+
+/** User settings: observable by Compose, persisted immediately. */
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    var skin by string("skin", "dark")
+    var accent by string("accent", "amber")
+    /** Pinned albums and artists, newest first: "a:<album id>" / "r:<artist name>", one per line. */
+    var pins by string("pins", "")
+    var textSize by int("text_size", 120)                    // percent; scales the older views (see Zoom)
+    var shuffle by bool("shuffle", false)
+    var repeat by string("repeat", "Off")            // Off / One / All
+    var askedAccess by bool("asked_access", false)
+    /** React to the A306's HOLD slider. Turn off in whichever player isn't in use. */
+    var holdSwitch by bool(HOLD_SWITCH, false)
+    /** Recently played album ids, newest first, comma-separated (the hub's history tiles). */
+    var history by string("history", "")
+
+    companion object {
+        const val FILE = "drift"
+        const val HOLD_SWITCH = "hold_switch"
+    }
+
+    private fun string(key: String, def: String) = object : ReadWriteProperty<Any?, String> {
+        val state = mutableStateOf(sp.getString(key, def) ?: def)
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = state.value
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) {
+            state.value = value; sp.edit().putString(key, value).apply()
+        }
+    }
+
+    private fun int(key: String, def: Int) = object : ReadWriteProperty<Any?, Int> {
+        val state = mutableIntStateOf(sp.getInt(key, def))
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = state.intValue
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) {
+            state.intValue = value; sp.edit().putInt(key, value).apply()
+        }
+    }
+
+    private fun bool(key: String, def: Boolean) = object : ReadWriteProperty<Any?, Boolean> {
+        val state = mutableStateOf(sp.getBoolean(key, def))
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = state.value
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) {
+            state.value = value; sp.edit().putBoolean(key, value).apply()
+        }
+    }
+}

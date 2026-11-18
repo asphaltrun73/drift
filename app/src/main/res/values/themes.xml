@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Drift</string>
+    <string name="app_name_lower">drift</string>
+    <string name="tile_label">Drift now playing</string>
+    <string name="tile_description">The song playing, sliding between its cover and its title.</string>
+    <string name="tile_now_playing">NOW PLAYING</string>
+    <string name="tile_nothing">nothing playing</string>
+    <string name="hold_admin_label">Drift HOLD switch</string>
+    <string name="hold_admin_description">Lets the HOLD switch turn the screen off. Drift uses this for nothing else.</string>
+
+    <!-- Black window from the first frame: no white flash at launch, nothing to repaint. -->
+    <style name="Theme.Drift" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>
