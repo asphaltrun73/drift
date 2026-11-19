@@ -123,11 +123,18 @@ class PivotScreen(start: Pivot) : Screen("music") {
 /** Cover flow: the albums in a row, turned away from the front. [pos] is the album in front, fractional. */
 class CoverScreen : Screen("cover flow") {
     var pos by androidx.compose.runtime.mutableFloatStateOf(0f)
+    /** The album the front cover flew into, while its page is up: the way back zooms into it again. */
+    var flewInto by mutableIntStateOf(-1)
+    /** Set when that page closes, so the cover turns back and settles into the row. */
+    var returning by mutableStateOf(false)
 }
 
 class ArtistScreen(val artist: app.drift.data.Artist) : Screen(artist.name) { val scroll = androidx.compose.foundation.ScrollState(0) }
 
-class AlbumScreen(val album: app.drift.data.Album) : Screen(album.title) { val scroll = LazyListState() }
+/** An album. [fromCover] is the one cover flow turns into: no card slide, the artwork fading out behind. */
+class AlbumScreen(val album: app.drift.data.Album, val fromCover: Boolean = false) : Screen(album.title) {
+    val scroll = LazyListState()
+}
 
 /** A main page of rows under a giant title (playlists, folders). */
 class EntriesScreen(title: String, build: () -> List<app.drift.Entry>) : Screen(title) {

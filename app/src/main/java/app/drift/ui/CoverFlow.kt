@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import app.drift.AppState
+import app.drift.data.LibraryBuilder
 import app.drift.hold.Hold
 import app.drift.nav.CoverScreen
 import kotlinx.coroutines.flow.collectLatest
@@ -53,6 +54,12 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sign
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyColumn
+import app.drift.albumFormat
+import app.drift.nav.AlbumScreen
 
 /*
  * Cover flow: the albums stand in a row you swipe through, each one turned away from the front and
@@ -64,7 +71,10 @@ import kotlin.math.sign
  */
 
 private const val PERSPECTIVE = 700f
+/** The flight at the viewer, and the same distance back again. */
+private const val FLY_MS = 560
 private val FlyEase = CubicBezierEasing(0.55f, 0f, 0.85f, 0.35f)
+private val FlyBack = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
 @Composable
 fun CoverPage(app: AppState, sc: CoverScreen) {
@@ -77,9 +87,29 @@ fun CoverPage(app: AppState, sc: CoverScreen) {
     }
     val acc = accent()
     val scope = rememberCoroutineScope()
-    val fly = remember { Animatable(0f) }                 // 0..1 while the front cover flies at you
-    val others = remember { Animatable(1f) }              // everything else fades out during a fly
-    var flyIndex by remember { mutableIntStateOf(-1) }
+    // Coming back, the page starts where the flight ended — the cover turned over and filling the
+    // screen — so there is no frame of the row before it settles.
+    val back = sc.flewInto >= 0
+    val fly = remember { Animatable(if (back) 1f else 0f) }   // 0..1 while the front cover flies at you
+    val others = remember { Animatable(if (back) 0f else 1f) } // everything else fades out during a fly
+    var flyIndex by remember { mutableIntStateOf(sc.flewInto) }
+
+    // Coming back from the album: the cover is still turned over and filling the screen, so it
+    // turns back and settles into the row — the same movement, run backwards.
+    // Keyed on the page, not on the flag: clearing the flag would otherwise restart this effect
+    // and cancel the very animation it started.
+    LaunchedEffect(Unit) {
+        if (!sc.returning) return@LaunchedEffect
+        sc.returning = false
+        val i = sc.flewInto
+        if (i < 0) return@LaunchedEffect
+        flyIndex = i
+        fly.snapTo(1f); others.snapTo(0f)
+        launch { others.animateTo(1f, tween(Motion.SWAP)) }
+        fly.animateTo(0f, tween(FLY_MS, easing = FlyBack))
+        flyIndex = -1
+        sc.flewInto = -1
+    }
     val target = remember { androidx.compose.runtime.mutableFloatStateOf(sc.pos) }
     val centre by remember { derivedStateOf { sc.pos.roundToInt().coerceIn(0, albums.lastIndex) } }
 
@@ -144,12 +174,14 @@ fun CoverPage(app: AppState, sc: CoverScreen) {
                     else (front + sign(x).toInt() * (1 + max(0f, (abs(x) - w / 2f) / (gap * w)).toInt())).coerceIn(0, albums.lastIndex)
                     if (i == front && abs(sc.pos - front) < 0.05f && abs(y) <= w / 2f) {
                         flyIndex = i
+                        sc.flewInto = i
                         scope.launch {
-                            launch { others.animateTo(0f, tween(200)) }
+                            launch { others.animateTo(0f, tween(Motion.SWAP)) }
                             fly.snapTo(0f)
-                            fly.animateTo(1f, tween(600, easing = FlyEase))
-                            app.openAlbum(albums[i])
-                            fly.snapTo(0f); others.snapTo(1f); flyIndex = -1
+                            fly.animateTo(1f, tween(FLY_MS, easing = FlyEase))
+                            // The cover is edge-on black and filling the screen: the album's page
+                            // takes over from there with no slide of its own.
+                            app.openAlbumFromCover(albums[i])
                         }
                     } else target.floatValue = i.toFloat()
                 }
@@ -218,6 +250,84 @@ fun CoverPage(app: AppState, sc: CoverScreen) {
                 "${centre + 1} / ${albums.size}", Modifier.padding(top = 8.u),
                 style = mt(11f, acc.color, 600, track = 1.4f, align = TextAlign.Center), maxLines = 1,
             )
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------ the album
+
+/** The artwork across the top of an album opened from cover flow: a full-width square. */
+private const val ART = 360f
+
+/**
+ * Where a cover lands when it turns over: black, with the artwork itself showing faintly from the
+ * top edge and fading away into the black by the middle of the screen. The songs scroll over it and
+ * the artwork stays where it is; swiping back from here turns the cover round again.
+ */
+@Composable
+fun CoverAlbumPage(app: AppState, sc: AlbumScreen) {
+    val acc = accent()
+    val al = sc.album
+    val lib = app.library.library
+    val multiDisc = remember(al) { al.tracks.map { it.disc }.distinct().size > 1 }
+    val minutes = Math.round(al.tracks.sumOf { it.durationMs } / 60_000.0)
+    // The page arrives out of the black the turning cover left behind.
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, tween(Motion.PAGE_IN, easing = Glide)) }
+
+    Box(Modifier.fillMaxSize().background(D.bg)) {
+        AlbumArt(
+            lib, al.cover, ART,
+            Modifier.align(Alignment.TopCenter)
+                .graphicsLayer { alpha = 0.32f * enter.value }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent, 0.25f to Color.Black.copy(alpha = 0.35f),
+                            0.6f to Color.Black.copy(alpha = 0.82f), 0.85f to Color.Black, 1f to Color.Black,
+                        )
+                    )
+                },
+        )
+        LazyColumn(
+            Modifier.fillMaxSize().rubber().graphicsLayer {
+                alpha = enter.value
+                translationY = (1f - enter.value) * 26f * size.height / 640f
+            },
+            state = sc.scroll,
+            contentPadding = PaddingValues(top = (ART - 118f).u, bottom = 90.u),
+        ) {
+            item(key = "head") {
+                Column(Modifier.padding(start = 16.u, end = 16.u, bottom = 10.u)) {
+                    BasicText(al.title.lowercase(), style = dq(30f, D.txt, track = -0.6f, lh = 1.05f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    BasicText(
+                        al.artist,
+                        Modifier.padding(top = 4.u).tap { lib.artists.firstOrNull { a -> a.name == al.artist }?.let { app.openArtist(it) } },
+                        style = dq(13.5f, D.soft, lh = 1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    val meta = listOfNotNull(
+                        al.year.takeIf { it > 0 }?.toString(),
+                        al.genre.takeIf { it != LibraryBuilder.UNKNOWN_GENRE },
+                        "${al.tracks.size} song" + if (al.tracks.size == 1) "" else "s", "$minutes min",
+                    )
+                    BasicText(meta.joinToString(" · "), Modifier.padding(top = 3.u), style = dq(12f, D.mute, lh = 1.3f), maxLines = 1)
+                    Row(Modifier.padding(top = 12.u), horizontalArrangement = Arrangement.spacedBy(8.u)) {
+                        Pill("Play", Line.Play, primary = true, iconScale = 0.55f) { app.play(al.tracks, 0) }
+                        Pill("Shuffle", Line.Shuffle, primary = false, iconScale = 0.8f) {
+                            if (!app.prefs.shuffle) app.toggleShuffle()
+                            app.play(al.tracks.shuffled(), 0)
+                        }
+                        val pinned = app.isPinned(al)
+                        Pill(if (pinned) "Pinned" else "Pin", Line.Pin, primary = pinned) { app.togglePin(al) }
+                    }
+                    BasicText(
+                        app.albumFormat(al), Modifier.padding(top = 12.u),
+                        style = mt(11f, acc.color, 700, track = 1f), maxLines = 1,
+                    )
+                }
+            }
+            items(al.tracks.size) { i -> AlbumTrackRow(app, al, i, multiDisc) }
         }
     }
 }

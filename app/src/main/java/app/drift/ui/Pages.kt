@@ -162,28 +162,35 @@ fun AlbumPage(app: AppState, sc: AlbumScreen) {
                 Spacer(Modifier.height(4.u))
             }
         }
-        items(al.tracks.size) { i ->
-            val t = al.tracks[i]
-            val playing = cur?.id == t.id
-            val c = if (playing) acc.color else D.txt
-            Row(
-                Modifier.fillMaxWidth()
-                    .tapHold({ app.play(al.tracks, i) }, { app.songSheet(t) })
-                    .padding(horizontal = 16.u, vertical = 7.u),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.u),
-            ) {
-                val n = if (t.number > 0) (if (multiDisc) "${t.disc}-${t.number}" else "${t.number}") else "${i + 1}"
-                BasicText(n, Modifier.width(if (multiDisc) 34.u else 26.u), style = mt(13f, if (playing) acc.color else D.mute).copy(fontFeatureSettings = "tnum"))
-                BasicText(t.title, Modifier.weight(1f), style = dq(21f, c, track = -0.3f, lh = 1.15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Column(horizontalAlignment = Alignment.End) {
-                    Spec(app.spec(t))
-                    BasicText(
-                        duration(t.durationMs), Modifier.padding(top = 3.u),
-                        style = mt(12f, D.mute).copy(fontFeatureSettings = "tnum"), maxLines = 1,
-                    )
-                }
-            }
+        items(al.tracks.size) { i -> AlbumTrackRow(app, al, i, multiDisc) }
+    }
+}
+
+/** One song of an album: its number, its title, and what it is on the right. */
+@Composable
+internal fun AlbumTrackRow(app: AppState, al: app.drift.data.Album, i: Int, multiDisc: Boolean) {
+    val acc = accent()
+    val t = al.tracks[i]
+    val playing = app.player.current?.id == t.id
+    Row(
+        Modifier.fillMaxWidth()
+            .tapHold({ app.play(al.tracks, i) }, { app.songSheet(t) })
+            .padding(horizontal = 16.u, vertical = 7.u),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.u),
+    ) {
+        val n = if (t.number > 0) (if (multiDisc) "${t.disc}-${t.number}" else "${t.number}") else "${i + 1}"
+        BasicText(n, Modifier.width(if (multiDisc) 34.u else 26.u), style = mt(13f, if (playing) acc.color else D.mute).copy(fontFeatureSettings = "tnum"))
+        BasicText(
+            t.title, Modifier.weight(1f), style = dq(21f, if (playing) acc.color else D.txt, track = -0.3f, lh = 1.15f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Column(horizontalAlignment = Alignment.End) {
+            Spec(app.spec(t))
+            BasicText(
+                duration(t.durationMs), Modifier.padding(top = 3.u),
+                style = mt(12f, D.mute).copy(fontFeatureSettings = "tnum"), maxLines = 1,
+            )
         }
     }
 }

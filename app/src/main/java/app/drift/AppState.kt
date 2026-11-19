@@ -222,6 +222,12 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         if (ask != null) { ask = null; return true }
         if (sheet != null) { sheet = null; return true }
         if (jumpOpen) { jumpOpen = false; return true }
+        // Leaving an album cover flow turned into: no slide, the cover turns back instead.
+        val top = nav.top
+        if (top is AlbumScreen && top.fromCover) {
+            (nav.below as? app.drift.nav.CoverScreen)?.returning = true
+            return nav.pop(instant = true)
+        }
         if (barOpen) { barOpen = false; return true }
         if (nav.depth == 1 && home.shelves) { home.shelves = false; return true }
         return nav.pop()
@@ -237,6 +243,16 @@ class AppState(context: Context, private val scope: CoroutineScope) {
 
     fun openPivot(p: Pivot) = open(PivotScreen(p))
     fun openCover() = open(app.drift.nav.CoverScreen())
+
+    /**
+     * The album a cover flew into: it goes up with no slide of its own, because the cover turning
+     * over *is* the transition. The way back reverses it.
+     */
+    fun openAlbumFromCover(al: app.drift.data.Album) {
+        if (app.drift.hold.Hold.refuse() || nav.busy) return
+        barOpen = false; jumpOpen = false; sheet = null; ask = null
+        nav.push(AlbumScreen(al, fromCover = true), instant = true)
+    }
     fun openArtist(a: app.drift.data.Artist) = open(ArtistScreen(a))
     fun openAlbum(al: app.drift.data.Album) = open(AlbumScreen(al))
     fun openSearch() = open(SearchScreen())
