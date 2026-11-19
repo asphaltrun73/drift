@@ -36,6 +36,8 @@ private const val VOL_TOP = 66f
 private const val VOL_H = 266f
 private const val VOL_RIGHT = 30f
 private const val VOL_W = 2f
+/** The band your finger can slide: wider than the line, and centred on it. */
+private const val VOL_TOUCH_W = 40f
 
 @Composable
 fun VolumeBar(app: AppState, modifier: Modifier = Modifier) {
@@ -47,18 +49,18 @@ fun VolumeBar(app: AppState, modifier: Modifier = Modifier) {
     val frac = (level.toFloat() / max).coerceIn(0f, 1f)
     val fill by animateFloatAsState(frac, tween(140), label = "fill")
 
-    // The line is always there, faint; it brightens while the level is moving, and the number
-    // appears with it.
-    Box(modifier.fillMaxHeight().width((VOL_RIGHT * 2f + VOL_W).u)) {
+    // Nothing is drawn while the level is still: the line and its number fade in together when the
+    // volume moves — by the keys or by a finger on the line — and fade out again after a moment.
+    if (p <= 0f) return
+    Box(modifier.fillMaxHeight().width((VOL_RIGHT * 2f + VOL_W).u).graphicsLayer { alpha = p }) {
         BasicText(
             level.toString(),
             Modifier.align(Alignment.TopEnd).offset(x = (-VOL_RIGHT + VOL_W / 2f + 14f).u, y = (VOL_TOP - 32f).u)
-                .width(28.u).graphicsLayer { alpha = p },
+                .width(28.u),
             style = dq(20f, acc.color, lh = 1f, align = TextAlign.Center), maxLines = 1,
         )
         Canvas(
             Modifier.align(Alignment.TopEnd).offset(x = (-VOL_RIGHT).u, y = VOL_TOP.u).width(VOL_W.u).height(VOL_H.u)
-                .graphicsLayer { alpha = 0.34f + 0.66f * p }
         ) {
             val r = CornerRadius(size.width / 2f)
             drawRoundRect(acc.color.copy(alpha = 0.18f), Offset.Zero, size, r)
@@ -77,7 +79,8 @@ fun VolumeBar(app: AppState, modifier: Modifier = Modifier) {
 fun VolumeTouch(app: AppState, modifier: Modifier = Modifier) {
     val uPx = with(androidx.compose.ui.platform.LocalDensity.current) { 1.u.toPx() }
     Box(
-        modifier.offset(y = ((VOL_TOP + VOL_H / 2f) - 320f).u).width(26.u).height(VOL_H.u)
+        modifier.offset(x = (-(VOL_RIGHT - VOL_TOUCH_W / 2f + VOL_W / 2f)).u, y = ((VOL_TOP + VOL_H / 2f) - 320f).u)
+            .width(VOL_TOUCH_W.u).height(VOL_H.u)
             .pointerInput(uPx) {
                 val slop = 6f * uPx
                 awaitEachGesture {

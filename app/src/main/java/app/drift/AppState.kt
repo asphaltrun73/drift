@@ -146,6 +146,9 @@ class AppState(context: Context, private val scope: CoroutineScope) {
 
     init {
         volume = player.volume
+        // Two ways of hearing about it, because neither is sure on this device: the player's own
+        // device-volume callback, and the settings the audio service writes the level into.
+        player.onVolume = { if (player.volume != volume) showVolume() }
         runCatching {
             appContext.contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI, true, volumeWatch)
         }

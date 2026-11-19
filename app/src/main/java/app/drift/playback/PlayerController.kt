@@ -50,6 +50,9 @@ class PlayerController(private val context: Context) {
     /** Called once, when the library is ready, to restore the last session (paused). */
     private var pendingRestore: Library? = null
 
+    /** Set by [app.drift.AppState]: the music volume changed, whoever changed it. */
+    var onVolume: () -> Unit = {}
+
     fun connect(onReady: () -> Unit = {}) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
@@ -58,6 +61,9 @@ class PlayerController(private val context: Context) {
             controller = c
             c.addListener(object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) = sync(player)
+                // The one callback that fires whoever changed the level — including the A306's own
+                // volume keys, which never reach the app as key events.
+                override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) { onVolume() }
             })
             if (c.mediaItemCount > 0) adoptFromPlayer(c) else pendingRestore?.let { restore(it) }
             onReady()

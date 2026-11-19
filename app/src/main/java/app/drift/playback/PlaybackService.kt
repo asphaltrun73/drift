@@ -33,6 +33,10 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)        // pause when headphones are unplugged
             .setWakeMode(C.WAKE_MODE_LOCAL)           // keep decoding with the screen off
+            // Off by default in Media3; with it on, the player reports the music stream's level,
+            // which is how Drift's volume line hears about the A306's volume keys (they never
+            // reach the app as key events — Sony's volume panel takes them first).
+            .setDeviceVolumeControlEnabled(true)
             .experimentalSetDynamicSchedulingEnabled(true)  // wake the playback loop only when the output needs data
             .build()
         val open = PendingIntent.getActivity(
