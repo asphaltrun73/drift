@@ -134,8 +134,9 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
     val lib = app.library.library
     Box(Modifier.requiredWidth(360.u).fillMaxHeight()) {
         ArtWall(app, Modifier.offset(y = 22.u))
-        Column(Modifier.padding(top = 22.u)) {
-            BasicText("DRIFT", Modifier.padding(start = 64.u, bottom = 18.u), style = dq(15f, acc.color, track = 4.5f))
+        // No wordmark: the four words are the home screen. The top padding stands in for the line
+        // "DRIFT" used to take, so the words stay where they were.
+        Column(Modifier.padding(top = 58.u)) {
             val words = listOf(
                 Triple("music", lib.tracks.size.takeIf { it > 0 }?.toString()) { app.openPivot(Pivot.Albums) },
                 Triple("playlists", app.playlists(lib).size.takeIf { it > 0 }?.toString()) {
@@ -144,23 +145,26 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
                 Triple("folders", null) { app.openEntries(EntriesScreen("folders") { app.folderEntries() }) },
                 Triple("settings", null) { app.openSettings() },
             )
-            words.forEachIndexed { i, (w, n, go) ->
+            words.forEach { (w, n, go) ->
                 Row(Modifier.padding(bottom = 22.u)) {
-                    // The 64 u margin; beside "music" it holds the circled play button. Home shows
-                    // no mini player, so this is where playback lives: it takes the accent while
-                    // something is playing, and a tap opens Now Playing.
-                    Box(Modifier.width(64.u)) {
-                        if (i == 0 && app.player.hasQueue) {
-                            val playing = app.player.isPlaying
-                            CirclePlay(playing, 40f, if (playing) acc.color else D.txt, Modifier.padding(start = 10.u, top = 9.u).tap { app.openNowPlaying() })
-                        }
-                    }
+                    // The 64 u margin the words hang off.
+                    Box(Modifier.width(64.u))
                     Row(Modifier.tap(go)) {
                         BasicText(w, style = dq(52f, D.txt, track = -1.56f, lh = 1f), maxLines = 1, softWrap = false)
                         if (n != null) BasicText(n, Modifier.padding(start = 6.u), style = dq(20f, acc.color, lh = 1f))
                     }
                 }
             }
+        }
+        // Home carries no mini player, so playback sits in the bottom-right corner instead: a
+        // bigger circled play that takes the accent while something is playing, standing the same
+        // distance off the right edge as off the bottom. A tap opens Now Playing.
+        if (app.player.hasQueue) {
+            val playing = app.player.isPlaying
+            CirclePlay(
+                playing, 50f, if (playing) acc.color else D.txt,
+                Modifier.align(Alignment.BottomEnd).padding(end = 26.u, bottom = 26.u).tap { app.openNowPlaying() },
+            )
         }
         // The marks at the right edge: the shelves are over there.
         Column(
