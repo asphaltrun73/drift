@@ -309,7 +309,7 @@ private fun Shelves(app: AppState, home: HomeScreen) {
                 }
             }
             ShelfTitle("pinned", pins.size.toString())
-            if (pins.isEmpty()) BasicText("Pin an album or artist and it lands here.", Modifier.padding(top = 10.u, bottom = 30.u), style = mt(12.5f, D.mute))
+            if (pins.isEmpty()) BasicText("Pin an album or artist and it lands here.", Modifier.padding(top = 10.u, bottom = 30.u), style = dq(12.5f, D.mute, lh = 1.3f))
             else ShelfRow(lib, pins)
             // recent
             ShelfTitle("recent", null)
@@ -330,7 +330,7 @@ private class ShelfItem(val album: Album, val title: String, val sub: String, va
 private fun ShelfTitle(s: String, small: String?) {
     Row(Modifier.padding(bottom = 8.u), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.u)) {
         BasicText(s, style = dq(26f, D.txt, track = -0.26f, lh = 1.1f))
-        if (small != null) BasicText(small, Modifier.padding(bottom = 4.u), style = mt(11f, D.mute, 500))
+        if (small != null) BasicText(small, Modifier.padding(bottom = 4.u), style = dq(11.5f, D.mute, lh = 1.2f))
     }
 }
 
@@ -347,8 +347,8 @@ private fun ShelfRow(lib: Library, items: List<ShelfItem>, shuffle: (() -> Unit)
             val w = if (it.big) 150f else 96f
             Column(Modifier.width(w.u).tap(it.go)) {
                 AlbumArt(lib, it.album.cover, w, Modifier.clip(if (it.round) CircleShape else RoundedCornerShape(10.u)))
-                BasicText(it.title, Modifier.padding(top = 5.u), style = mt(12f, D.txt, 500), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicText(it.sub, style = mt(11f, D.mute), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(it.title, Modifier.padding(top = 5.u), style = dq(13f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(it.sub, style = dq(11.5f, D.mute, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (shuffle != null) item {

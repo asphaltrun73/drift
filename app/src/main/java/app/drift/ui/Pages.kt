@@ -92,7 +92,7 @@ fun ArtistPage(app: AppState, sc: ArtistScreen) {
         Hero(app, a.albums.first().cover, "artist") {
             Column {
                 BasicText(nameText(a.name.lowercase(), acc.color), style = dq(30f, D.txt, track = -0.6f, lh = 1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                BasicText("${a.albums.size} album${if (a.albums.size > 1) "s" else ""} · ${a.songs.size} songs", Modifier.padding(top = 4.u), style = mt(12f, D.soft))
+                BasicText("${a.albums.size} album${if (a.albums.size > 1) "s" else ""} · ${a.songs.size} songs", Modifier.padding(top = 4.u), style = dq(12.5f, D.soft, lh = 1.3f))
             }
         }
         Actions {
@@ -139,14 +139,14 @@ fun AlbumPage(app: AppState, sc: AlbumScreen) {
                             BasicText(al.title.lowercase(), style = dq(30f, D.txt, track = -0.6f, lh = 1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             BasicText(
                                 al.artist, Modifier.padding(top = 4.u).tap { lib.artists.firstOrNull { it.name == al.artist }?.let { app.openArtist(it) } },
-                                style = mt(12f, D.soft).copy(textDecoration = TextDecoration.Underline), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = dq(12.5f, D.soft, lh = 1.3f).copy(textDecoration = TextDecoration.Underline), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                             val meta = listOfNotNull(al.year.takeIf { it > 0 }?.toString(), al.genre.takeIf { it != LibraryBuilder.UNKNOWN_GENRE }, "$minutes min")
-                            BasicText(meta.joinToString(" · "), Modifier.padding(top = 4.u), style = mt(12f, D.soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            BasicText(meta.joinToString(" · "), Modifier.padding(top = 4.u), style = dq(12.5f, D.soft, lh = 1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             BasicText(
                                 app.albumFormat(al),
                                 Modifier.padding(top = 6.u).clip(RoundedCornerShape(6.u)).background(acc.color.copy(alpha = 0.16f)).padding(horizontal = 7.u, vertical = 3.u),
-                                style = mt(10.5f, acc.color, 600, track = 0.63f), maxLines = 1,
+                                style = dq(11f, acc.color, track = 0.7f), maxLines = 1,
                             )
                         }
                     }
@@ -274,7 +274,7 @@ private fun SetRow(label: String, sub: String?, toggle: Boolean?, onTap: (() -> 
         horizontalArrangement = Arrangement.spacedBy(12.u),
     ) {
         Column(Modifier.weight(1f)) {
-            BasicText(label, style = dq(20f, D.txt, track = -0.3f, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(label, style = dq(22f, D.txt, track = -0.3f, lh = 1.15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!sub.isNullOrEmpty()) BasicText(sub, style = dq(13f, D.mute, lh = 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (toggle != null && onTap != null) Sw(toggle, onClick = onTap)
@@ -299,12 +299,12 @@ fun SearchPage(app: AppState, sc: SearchScreen) {
                 q, { sc.query = it },
                 Modifier.padding(horizontal = 16.u).fillMaxWidth().clip(RoundedCornerShape(10.u))
                     .background(D.ink2).padding(horizontal = 12.u, vertical = 10.u).focusRequester(focus),
-                textStyle = mt(16f, D.txt),
+                textStyle = dq(17f, D.txt),
                 singleLine = true,
                 cursorBrush = SolidColor(acc.color),
                 decorationBox = { inner ->
                     Box {
-                        if (q.isEmpty()) BasicText("Artist, album or song", style = mt(16f, D.mute))
+                        if (q.isEmpty()) BasicText("Artist, album or song", style = dq(17f, D.mute))
                         inner()
                     }
                 },

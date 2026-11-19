@@ -240,7 +240,7 @@ fun Pill(label: String, icon: Glyphs?, primary: Boolean, iconScale: Float = 0.62
         horizontalArrangement = Arrangement.spacedBy(7.u),
     ) {
         if (icon != null) Icon(icon, fg, iconScale)
-        BasicText(label, style = mt(13f, fg, 600))
+        BasicText(label, style = dq(14f, fg))
     }
 }
 
@@ -261,7 +261,7 @@ fun Sw(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
 /** The small grey caps label (`.kick`). */
 @Composable
 fun Kick(s: String, modifier: Modifier = Modifier, color: Color = D.mute) {
-    BasicText(s.uppercase(), modifier, style = mt(11f, color, 600, track = 11f * 0.12f), maxLines = 1)
+    BasicText(s.uppercase(), modifier, style = dq(11.5f, color, track = 11.5f * 0.16f), maxLines = 1)
 }
 
 /** A list row (`.li`): optional cover, title over a grey line, optional time on the right. */
@@ -314,8 +314,8 @@ fun MiniPlayer(app: AppState, modifier: Modifier = Modifier) {
         ) {
             AlbumArt(app.library.library, t, 40f, Modifier.clip(RoundedCornerShape(7.u)))
             Column(Modifier.weight(1f)) {
-                BasicText(t.title, style = mt(13.5f, D.txt, 600), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicText(t.artist, style = mt(12f, D.mute), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(t.title, style = dq(16f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(t.artist, style = dq(12.5f, D.mute, lh = 1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         val playing = app.player.isPlaying
