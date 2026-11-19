@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -60,16 +59,12 @@ import app.drift.nav.PivotScreen
 import app.drift.nav.Screen
 import app.drift.nav.SearchScreen
 import app.drift.nav.SettingsScreen
-import kotlinx.coroutines.delay
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /*
  * Drift's interface. Measurements are the mockup's (docs/mockup/drift.html) in design units:
  * the display is 360 u wide whatever Android's density setting is.
  */
-
-internal const val STATUS_H = 24f
 
 @Composable
 fun DriftApp(app: AppState) {
@@ -84,72 +79,14 @@ fun DriftApp(app: AppState) {
             androidx.compose.foundation.LocalOverscrollFactory provides null,
         ) {
             NpBackdrop(app)
-            Pages(app, Modifier.fillMaxSize().padding(top = STATUS_H.u))
+            // Drift keeps no bar of its own: the whole screen is the page, and Android's own
+            // status bar is one swipe down away when it is wanted.
+            Pages(app, Modifier.fillMaxSize())
             MiniPlayer(app, Modifier.align(Alignment.BottomCenter))
-            StatusBar(clear = app.npOpen)
             HoldLock(Modifier.align(Alignment.Center))
-            Toast(app.toast, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.u))
+            Toast(app.toast, Modifier.align(Alignment.BottomCenter).padding(bottom = 90.u))
         }
     }
-}
-
-// ------------------------------------------------------------------------------------ status bar
-
-/** Clock on the left, battery on the right, in grey over black (transparent on Now Playing). */
-@Composable
-private fun StatusBar(clear: Boolean) {
-    val bg = if (clear) Color.Transparent else D.bg
-    val fg = if (clear) Color.White else D.mute
-    val battery = rememberBattery()
-    val clock = rememberClock()
-    Row(
-        Modifier.fillMaxWidth().height(STATUS_H.u).background(bg).padding(horizontal = 12.u),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        BasicText(clock, style = mt(11.5f, fg, 500).copy(fontFeatureSettings = "tnum"))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.u)) {
-            BasicText("${(battery.level * 100).roundToInt()}%", style = mt(11.5f, fg, 500).copy(fontFeatureSettings = "tnum"))
-            Canvas(Modifier.size(20.u, 10.u)) { drawBattery(fg, battery.level, battery.charging, bolt = bg) }
-        }
-    }
-}
-
-private class Battery(val level: Float, val charging: Boolean)
-
-@Composable
-private fun rememberBattery(): Battery {
-    val ctx = LocalContext.current
-    var state by remember { mutableStateOf(Battery(1f, false)) }
-    DisposableEffect(ctx) {
-        val rx = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) {
-                val lvl = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-                val st = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-                if (lvl >= 0) state = Battery(lvl / scale.toFloat(), st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL)
-            }
-        }
-        ctx.registerReceiver(rx, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        onDispose { ctx.unregisterReceiver(rx) }
-    }
-    return state
-}
-
-/** "3:30" (or "15:30" with the 24-hour setting), updated on the minute. */
-@Composable
-private fun rememberClock(): String {
-    val ctx = LocalContext.current
-    fun now(): String {
-        val t = java.time.LocalTime.now()
-        return if (android.text.format.DateFormat.is24HourFormat(ctx)) "%d:%02d".format(t.hour, t.minute)
-        else "%d:%02d".format(if (t.hour % 12 == 0) 12 else t.hour % 12, t.minute)
-    }
-    var s by remember { mutableStateOf(now()) }
-    LaunchedEffect(Unit) {
-        while (true) { s = now(); delay(60_000L - System.currentTimeMillis() % 60_000L + 50) }
-    }
-    return s
 }
 
 // ------------------------------------------------------------------------------------ pages

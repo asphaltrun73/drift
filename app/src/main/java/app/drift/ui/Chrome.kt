@@ -67,12 +67,21 @@ val Glide = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
 /**
  * A main page's title: Inter 900 at 142 u, anchored past the top-left corner so about 40% of it is
- * cut off by the screen (`.mega`). Place it in a box at the page's top-left.
+ * cut off by the screen (`.mega`), with the last two or three letters in the accent. Place it in a
+ * box at the page's top-left.
  */
 @Composable
 fun Mega(text: String, modifier: Modifier = Modifier) {
+    val acc = LocalAccent.current.color
+    val tail = remember(text, acc) {
+        val n = (text.length / 2.5f).toInt().coerceIn(1, 3).coerceAtMost(text.length - 1)
+        buildAnnotatedString {
+            append(text.dropLast(n))
+            withStyle(SpanStyle(color = acc)) { append(text.takeLast(n)) }
+        }
+    }
     BasicText(
-        text,
+        tail,
         modifier.wrapContentSize(unbounded = true, align = Alignment.TopStart).offset((-36).u, (-76).u),
         style = mt(142f, D.txt, 900, track = -0.06f * 142f, lh = 1f),
         maxLines = 1, softWrap = false,
@@ -290,11 +299,11 @@ fun MiniPlayer(app: AppState, modifier: Modifier = Modifier) {
     if (t == null || gone >= 1f) return
     val uPx = with(LocalDensity.current) { 1.u.toPx() }
     Row(
-        modifier.fillMaxWidth().height(64.u)
+        modifier.fillMaxWidth().height(69.u)
             .graphicsLayer { translationY = 80f * uPx * gone; alpha = 1f - gone }
             .background(D.bg)
             .clickable(interactionSource = null, indication = null) {}
-            .padding(start = 16.u, end = 8.u),
+            .padding(horizontal = 14.u),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.u),
     ) {
