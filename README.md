@@ -17,7 +17,7 @@ Drift is the fourth sibling of [Wheelhouse](https://github.com/asphaltrun73/whee
 - **Music:** the giant "music" clipped past the top-left corner and still while you swipe; the headings row (ALBUMS, ARTISTS, SONGS, GENRES, PLAYLISTS) with the current one at the left margin, following your finger at 0.8×
 - **Cover flow:** the albums in a row, each turned 64° away and mirrored in the floor; tap the front one and it flies at you, turning over onto the album's page
 - **Playlists of your own:** made here and kept by path, so a rescan never empties them. "my list" is the curated one, in the home menu. A long press on any song offers: play next, add to the queue, add to my list, add to a playlist, love, go to the album or the artist
-- **Rows:** no letter tiles or avatars — cover, title, grey line. An artist's last name shows in the accent
+- **Rows:** no letter tiles or avatars — cover, title, grey line. An artist's last name shows in the accent. A song row carries its format and quality on the right — "FLAC 16/44.1", "MP3 320" — in the accent, half-lit when the file is compressed, over the time in grey
 - **Artist / album:** the cover blurred behind the top, rounded Play / Shuffle / Pin buttons
 - **Now playing:** pitch black, with the way back and the heart as thin rings pushed off either edge, mirrored; then the album it is from, the cover (throw it sideways to change track), the song and the artist, the time bar, the format with its unit, and a row of the same rings — shuffle, back, the Sony play/pause turn, forward, repeat
 - **Equalizer:** the response graph (drag a band), knobs for preamp, bass, treble, balance and width, presets as words, limiter and parametric switches
