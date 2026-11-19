@@ -209,6 +209,7 @@ internal fun EntryCell(app: AppState, e: Entry, onLetter: () -> Unit) {
             if (e.name) nameText(e.title, acc.color) else AnnotatedString(e.title),
             e.sub, e.art, lib, e.right,
             titleColor = if (e.accent) acc.color else D.txt,
+            onLong = e.onLong,
             onTap = e.action,
         )
         is Entry.AlbumCell -> Column(Modifier.padding(bottom = 12.u).tap(e.action)) {

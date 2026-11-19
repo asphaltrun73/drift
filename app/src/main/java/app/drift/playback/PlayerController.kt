@@ -104,6 +104,30 @@ class PlayerController(private val context: Context) {
     fun seekBy(ms: Long) = seekTo(position + ms)
     fun setRepeat(r: String) { controller?.repeatMode = repeatMode(r) }
 
+    /**
+     * Puts [t] straight after the song playing. False when there is no queue to put it in, which
+     * is the caller's cue to start one.
+     */
+    fun playNext(t: Track): Boolean {
+        val c = controller ?: return false
+        if (queue.isEmpty()) return false
+        val at = (index + 1).coerceIn(0, queue.size)
+        c.addMediaItems(at, listOf(item(t)))
+        queue = queue.toMutableList().also { it.add(at, t) }
+        save()
+        return true
+    }
+
+    /** Puts [t] at the end of the queue. False when there is no queue yet. */
+    fun addLast(t: Track): Boolean {
+        val c = controller ?: return false
+        if (queue.isEmpty()) return false
+        c.addMediaItems(listOf(item(t)))
+        queue = queue + t
+        save()
+        return true
+    }
+
     /** Play queue position [i] (the Queue list). */
     fun skipTo(i: Int) {
         val c = controller ?: return

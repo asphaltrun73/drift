@@ -26,6 +26,8 @@ data class Item(
     val glyph: Glyph? = null,
     /** An on/off setting: drawn as a switch (the row toggles it). */
     val toggle: Boolean? = null,
+    /** A long press: a song's context menu. */
+    val onLong: (() -> Unit)? = null,
     val action: (() -> Unit)? = null,
 )
 

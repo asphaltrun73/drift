@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -361,10 +362,11 @@ fun Kick(s: String, modifier: Modifier = Modifier, color: Color = D.mute) {
 @Composable
 fun RowLine(
     title: AnnotatedString, sub: String?, art: app.drift.data.Track?, lib: app.drift.data.Library,
-    right: String? = null, titleColor: Color = D.txt, trailing: (@Composable () -> Unit)? = null, onTap: (() -> Unit)?,
+    right: String? = null, titleColor: Color = D.txt, trailing: (@Composable () -> Unit)? = null,
+    onLong: (() -> Unit)? = null, onTap: (() -> Unit)?,
 ) {
     Row(
-        Modifier.fillMaxWidth().then(if (onTap != null) Modifier.tap(onTap) else Modifier).padding(vertical = 9.u),
+        Modifier.fillMaxWidth().tapHold(onTap, onLong).padding(vertical = 9.u),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.u),
     ) {
@@ -423,6 +425,25 @@ fun MiniPlayer(app: AppState, modifier: Modifier = Modifier) {
 
 /** A tap with no ripple (Drift's feedback is the press tilt). Refused while HOLD is on. */
 fun Modifier.tap(onTap: () -> Unit): Modifier = this.pressTilt().clickable(interactionSource = null, indication = null) {
-    if (!app.drift.hold.Hold.refuse()) onTap()
+    if (!Hold.refuse()) onTap()
+}
+
+/**
+ * A row's tap and its long press (a song's context menu), with a tick of haptic feedback when the
+ * press takes. Either may be absent; with neither, the row is only drawn.
+ */
+@Composable
+fun Modifier.tapHold(onTap: (() -> Unit)?, onLong: (() -> Unit)?): Modifier {
+    if (onTap == null && onLong == null) return this
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    return this.pressTilt().combinedClickable(
+        interactionSource = null, indication = null,
+        onLongClick = if (onLong == null) null else ({
+            if (!Hold.refuse()) {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                onLong()
+            }
+        }),
+    ) { if (!Hold.refuse()) onTap?.invoke() }
 }
 

@@ -51,12 +51,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.drift.AppState
 import app.drift.data.Album
 import app.drift.data.Library
+import app.drift.data.UserLists
 import app.drift.folderEntries
 import app.drift.nav.EntriesScreen
 import app.drift.nav.HomeScreen
 import app.drift.nav.Pivot
 import app.drift.playlistEntries
 import app.drift.playlists
+import app.drift.openUserList
 import app.drift.shuffleAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -143,6 +145,9 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
                     app.openEntries(EntriesScreen("playlists") { app.playlistEntries() })
                 },
                 Triple("folders", null) { app.openEntries(EntriesScreen("folders") { app.folderEntries() }) },
+                Triple("my list", app.lists.size(UserLists.MY_LIST).takeIf { it > 0 }?.toString()) {
+                    app.openUserList(UserLists.MY_LIST)
+                },
                 Triple("settings", null) { app.openSettings() },
             )
             words.forEach { (w, n, go) ->

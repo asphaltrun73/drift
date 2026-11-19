@@ -35,6 +35,8 @@ sealed interface Entry {
     class Line(
         val title: String, val sub: String?, val accent: Boolean = false,
         val art: Track? = null, val right: String? = null, val name: Boolean = false,
+        /** A long press: a song's context menu. */
+        val onLong: (() -> Unit)? = null,
         val action: (() -> Unit)?,
     ) : Entry
     /** An album in the three-across grid: cover, title, a grey line. */
@@ -68,17 +70,43 @@ fun AppState.pivotEntries(p: Pivot): List<Entry> {
         Pivot.Artists -> grouped(lib.artists, { it.name }) { a, _ ->
             Entry.Line(a.name, plural(a.albums.size, "album") + " · " + plural(a.songs.size, "song"), name = true) { openArtist(a) }
         }
-        Pivot.Songs -> grouped(lib.songs, { it.title }) { t, i -> Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs)) { play(lib.songs, i) } }
+        Pivot.Songs -> grouped(lib.songs, { it.title }) { t, i ->
+            Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs), onLong = { songSheet(t) }) { play(lib.songs, i) }
+        }
         Pivot.Genres -> lib.genres.map { g -> Entry.Line(g.name, plural(g.songs.size, "song"), art = g.songs.firstOrNull()) { openList(genreMenu(g)) } }
         Pivot.Playlists -> playlistEntries(lib)
     }
 }
 
+/**
+ * The playlists page: the ones made here first (with "my list"), then the smart ones and whatever
+ * the card's own .m3u files hold. The first row makes a new one.
+ */
 fun AppState.playlistEntries(lib: Library = library.library): List<Entry> {
     libraryState()?.let { return it }
-    return playlists(lib).map { (name, songs) ->
+    val mine = lists.names.map { name ->
+        val n = lists.size(name)
+        Entry.Line(name, if (n == 0) "empty" else plural(n, "song"), accent = true, onLong = { listSheet(name) }) { openUserList(name) }
+    }
+    val rest = playlists(lib).map { (name, songs) ->
         Entry.Line(name, plural(songs.size, "song")) { openList(songList(name, songs, showTime = true)) }
-    }.ifEmpty { listOf(Entry.Line("No playlists", null, action = null)) }
+    }
+    return listOf(Entry.Line("new playlist…", "make one of your own", accent = true) { askNewList() }) + mine + rest
+}
+
+/** A long press on a playlist made here: rename it, empty it, or throw it away. */
+fun AppState.listSheet(name: String) {
+    if (name == app.drift.data.UserLists.MY_LIST) {
+        sheet = Sheet(name, "the curated one", listOf(SheetRow("empty it") { lists.delete(name); showToast("my list is empty") }))
+        return
+    }
+    sheet = Sheet(
+        name, plural(lists.size(name), "song"),
+        listOf(
+            SheetRow("rename…") { ask = Ask("rename", name) { typed -> lists.rename(name, typed) } },
+            SheetRow("delete") { lists.delete(name); showToast("Deleted $name") },
+        ),
+    )
 }
 
 /** The folders page: one row per storage volume. */
@@ -111,7 +139,12 @@ fun AppState.searchEntries(q: String): List<Entry> {
     val songs = lib.songs.filter { s in it.title.lowercase() }.take(80)
     if (artists.isNotEmpty()) { out += Entry.Header("artists"); artists.forEach { a -> out += Entry.Line(a.name, plural(a.albums.size, "album"), name = true) { openArtist(a) } } }
     if (albums.isNotEmpty()) { out += Entry.Header("albums"); albums.forEach { al -> out += Entry.Line(al.title, al.artist, art = al.cover) { openAlbum(al) } } }
-    if (songs.isNotEmpty()) { out += Entry.Header("songs"); songs.forEachIndexed { i, t -> out += Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs)) { play(songs, i) } } }
+    if (songs.isNotEmpty()) {
+        out += Entry.Header("songs")
+        songs.forEachIndexed { i, t ->
+            out += Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs), onLong = { songSheet(t) }) { play(songs, i) }
+        }
+    }
     if (out.isEmpty()) out += Entry.Line("Nothing found", "Try part of a name", action = null)
     return out
 }
@@ -139,14 +172,19 @@ internal fun AppState.folderMenu(f: Folder): ListScreen = ListScreen(f.name) {
             add(Item(d.name, plural(d.count, "song"), chevron = true, art = art, glyph = Glyph.Folder) { openList(folderMenu(d)) })
         }
         f.files.forEachIndexed { i, t ->
-            add(Item(t.fileName.substringBeforeLast('.'), duration(t.durationMs), glyph = Glyph.Note) { play(f.files, i) })
+            add(Item(t.fileName.substringBeforeLast('.'), duration(t.durationMs), glyph = Glyph.Note, onLong = { songSheet(t) }) { play(f.files, i) })
         }
         if (isEmpty()) add(Item("empty folder", info = true))
     }
 }
 
 internal fun AppState.songList(title: String, songs: List<Track>, showTime: Boolean): ListScreen = ListScreen(title) {
-    songs.mapIndexed { i, t -> Item(t.title, if (showTime) t.artist + " · " + duration(t.durationMs) else t.artist, glyph = Glyph.Note) { play(songs, i) } }
+    songs.mapIndexed { i, t ->
+        Item(
+            t.title, if (showTime) t.artist + " · " + duration(t.durationMs) else t.artist,
+            glyph = Glyph.Note, onLong = { songSheet(t) },
+        ) { play(songs, i) }
+    }
 }
 
 /** "FLAC · 96 kHz / 24-bit" for a song (falls back to the short label when the header wasn't read). */

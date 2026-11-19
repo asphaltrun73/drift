@@ -42,6 +42,15 @@ private const val HISTORY_MAX = 12
 /** The A306's side keys. */
 enum class Key { Next, PlayPause, Prev }
 
+/** One line of a context menu. */
+class SheetRow(val label: String, val sub: String? = null, val accent: Boolean = false, val action: () -> Unit)
+
+/** The context menu itself: what it is about, and what can be done with it. */
+class Sheet(val title: String, val sub: String?, val rows: List<SheetRow>)
+
+/** A name being typed (a new playlist). */
+class Ask(val title: String, val initial: String, val done: (String) -> Unit)
+
 /** App controller: owns navigation and turns touch and side keys into actions. UI only renders it. */
 @Stable
 class AppState(context: Context, private val scope: CoroutineScope) {
@@ -90,6 +99,13 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     val palette: Palette get() = Palettes.byKey(if (tone.dark) "amoled" else "silver")
 
     val accent: Accent get() = Accents.byKey(prefs.accent)
+
+    /** Playlists made here, including "my list" (see [UserLists]). */
+    val lists = app.drift.data.UserLists(context)
+
+    /** The context menu over the page, if one is open, and the name being typed, if any. */
+    var sheet by mutableStateOf<Sheet?>(null)
+    var ask by mutableStateOf<Ask?>(null)
 
     /** The collection's letter grid is open over the pivot. */
     var jumpOpen by mutableStateOf(false)
@@ -140,6 +156,8 @@ class AppState(context: Context, private val scope: CoroutineScope) {
 
     fun back(): Boolean {
         if (app.drift.hold.Hold.refuse()) return true
+        if (ask != null) { ask = null; return true }
+        if (sheet != null) { sheet = null; return true }
         if (jumpOpen) { jumpOpen = false; return true }
         if (barOpen) { barOpen = false; return true }
         if (nav.depth == 1 && home.shelves) { home.shelves = false; return true }
@@ -150,7 +168,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
 
     private fun open(s: app.drift.nav.Screen) {
         if (app.drift.hold.Hold.refuse() || nav.busy) return
-        barOpen = false; jumpOpen = false
+        barOpen = false; jumpOpen = false; sheet = null; ask = null
         nav.push(s)
     }
 

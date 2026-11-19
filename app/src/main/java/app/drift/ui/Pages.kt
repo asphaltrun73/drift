@@ -55,6 +55,7 @@ import app.drift.nav.ListScreen
 import app.drift.nav.SearchScreen
 import app.drift.nav.SettingsScreen
 import app.drift.searchEntries
+import app.drift.songSheet
 
 /* Artist, album, list, settings and search pages. */
 
@@ -165,7 +166,9 @@ fun AlbumPage(app: AppState, sc: AlbumScreen) {
             val playing = cur?.id == t.id
             val c = if (playing) acc.color else D.txt
             Row(
-                Modifier.fillMaxWidth().tap { app.play(al.tracks, i) }.padding(horizontal = 16.u, vertical = 7.u),
+                Modifier.fillMaxWidth()
+                    .tapHold({ app.play(al.tracks, i) }, { app.songSheet(t) })
+                    .padding(horizontal = 16.u, vertical = 7.u),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.u),
             ) {
@@ -228,6 +231,7 @@ fun ListPage(app: AppState, sc: ListScreen) {
                     AnnotatedString(it.label), it.right, it.art, lib,
                     titleColor = color,
                     trailing = if (it.toggle != null) ({ Sw(it.toggle) { app.tapRow(sc, k) } }) else null,
+                    onLong = it.onLong,
                     onTap = if (!it.info && it.action != null) ({ app.tapRow(sc, k) }) else null,
                 )
             }
