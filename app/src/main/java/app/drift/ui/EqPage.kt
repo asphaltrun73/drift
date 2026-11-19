@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -67,34 +68,30 @@ private fun hzShort(f: Float): String = if (f >= 1000f) (if (f >= 10000f) "${Mat
 
 @Composable
 fun EqPage(app: AppState, sc: EqScreen) {
-    val tone = LocalTone.current
     val eq = app.eq
-    Column(Modifier.fillMaxSize().verticalScroll(sc.scroll).padding(bottom = 24.u)) {
-        AppTitle("drift")
-        Row(Modifier.fillMaxWidth().padding(end = 22.u), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(
-                "equalizer", Modifier.weight(1f).turn().padding(start = 20.u),
-                style = mt(46f, tone.fg, 300, track = -1.5f, lh = 1.1f), maxLines = 1, softWrap = false,
-            )
-            MetroSwitch(eq.enabled, Modifier.turn()) { eq.switchEq(!eq.enabled) }
-        }
+    Box(Modifier.fillMaxSize().rubber()) {
+      Mega("eq", Modifier.graphicsLayer { translationY = -sc.scroll.value.toFloat() })
+      Column(Modifier.fillMaxSize().verticalScroll(sc.scroll).padding(bottom = 90.u)) {
+        Spacer(Modifier.height(88.u))
+        SwitchRow("equalizer", "ten bands, preamp and tone", eq.enabled) { eq.switchEq(!eq.enabled) }
         Presets(app)
         Graph(app, sc.band) { sc.band = it }
-        Row(Modifier.turn().fillMaxWidth().padding(horizontal = 6.u, vertical = 4.u)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.u, vertical = 8.u)) {
             for (k in mainKnobs(app)) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Knob(k) }
         }
         if (eq.parametric) {
             BasicText(
-                "band ${sc.band + 1} · ${hz(eq.bandFreq(sc.band))}", Modifier.turn().padding(start = 22.u, top = 10.u),
-                style = mt(13f, LocalAccent.current.color, 600, track = 0.5f),
+                "band ${sc.band + 1} · ${hz(eq.bandFreq(sc.band))}", Modifier.padding(start = 22.u, top = 10.u),
+                style = dq(14f, LocalAccent.current.color, lh = 1.2f),
             )
-            Row(Modifier.turn().fillMaxWidth().padding(horizontal = 6.u, vertical = 4.u), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.u, vertical = 6.u), horizontalArrangement = Arrangement.SpaceEvenly) {
                 for (k in bandKnobs(app, sc.band)) Knob(k)
             }
         }
         Spacer(Modifier.height(8.u))
         SwitchRow("limiter", "no clipping on boosts", eq.limiter) { eq.switchLimiter(!eq.limiter) }
         SwitchRow("parametric", "frequency and Q for each band", eq.parametric) { eq.switchParametric(!eq.parametric) }
+      }
     }
 }
 
@@ -103,7 +100,6 @@ fun EqPage(app: AppState, sc: EqScreen) {
 /** Presets as light words in a sideways row; the current one is in the accent. */
 @Composable
 private fun Presets(app: AppState) {
-    val tone = LocalTone.current
     val acc = LocalAccent.current
     val names = remember { Eq.PRESETS.keys.toList() + Eq.CUSTOM }
     val state = rememberLazyListState(names.indexOf(app.eq.preset).coerceAtLeast(0))
@@ -116,7 +112,7 @@ private fun Presets(app: AppState) {
         if (!inView) state.animateScrollToItem(i.coerceAtLeast(0))
     }
     LazyRow(
-        Modifier.turn().fillMaxWidth().padding(top = 4.u, bottom = 8.u),
+        Modifier.fillMaxWidth().padding(top = 10.u, bottom = 10.u),
         state = state,
         contentPadding = PaddingValues(horizontal = 22.u),
         horizontalArrangement = Arrangement.spacedBy(18.u),
@@ -125,7 +121,7 @@ private fun Presets(app: AppState) {
             val on = app.eq.preset == n
             BasicText(
                 n.lowercase(), Modifier.tap { app.eq.choose(n) },
-                style = mt(22f, if (on) acc.color else tone.dim, 300, lh = 1.3f), maxLines = 1, softWrap = false,
+                style = dq(22f, if (on) acc.color else D.off, lh = 1.3f), maxLines = 1, softWrap = false,
             )
         }
     }
@@ -133,16 +129,15 @@ private fun Presets(app: AppState) {
 
 @Composable
 private fun SwitchRow(name: String, note: String, on: Boolean, onClick: () -> Unit) {
-    val tone = LocalTone.current
     Row(
-        Modifier.turn().fillMaxWidth().padding(start = 22.u, end = 22.u, top = 8.u, bottom = 6.u).tap(onClick),
+        Modifier.fillMaxWidth().padding(start = 16.u, end = 16.u, top = 6.u, bottom = 6.u).tap(onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            BasicText(name, style = mt(24f, tone.fg, 300, lh = 1.2f), maxLines = 1)
-            BasicText(note, style = mt(13f, tone.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(name.replaceFirstChar { it.uppercase() }, style = dq(22f, D.txt, track = -0.3f, lh = 1.15f), maxLines = 1)
+            BasicText(note, style = dq(13f, D.mute, lh = 1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        MetroSwitch(on, onClick = onClick)
+        Sw(on, onClick = onClick)
     }
 }
 
@@ -161,21 +156,19 @@ private class GraphGeo(val u: Float) {
 
 @Composable
 private fun Graph(app: AppState, sel: Int, onSelect: (Int) -> Unit) {
-    val tone = LocalTone.current
     val accent = LocalAccent.current
     val eq = app.eq
     val uPx = LocalK.current * LocalDensity.current.density
     val measurer = rememberTextMeasurer()
     val live = eq.snapshot()
     val response = remember(live.gains.contentHashCode(), live.freqs.contentHashCode(), live.qs.contentHashCode(), live.preampDb, live.bassDb, live.trebleDb) { Eq.response(live) }
-    val scaleStyle = mt(9f, tone.dim2)
-    val labelStyle = mt(10f, tone.dim)
-    val labelSel = mt(10f, tone.fg, 600)
+    val scaleStyle = dq(9.5f, D.off)
+    val labelStyle = dq(10.5f, D.mute)
+    val labelSel = dq(10.5f, D.txt)
     val selNow = androidx.compose.runtime.rememberUpdatedState(sel)
 
     Canvas(
         Modifier
-            .turn()
             .padding(horizontal = 12.u)
             .size(GRAPH_W.u, GRAPH_H.u)
             .pointerInput(Unit) {
@@ -202,7 +195,7 @@ private fun Graph(app: AppState, sel: Int, onSelect: (Int) -> Unit) {
         val g = GraphGeo(uPx)
         for (d in listOf(12f, 6f, 0f, -6f, -12f)) {
             val y = g.y(d)
-            drawLine(if (d == 0f) tone.dim2 else tone.fill, Offset(g.x0, y), Offset(g.x1, y), 1f * uPx)
+            drawLine(if (d == 0f) D.off else D.ink3, Offset(g.x0, y), Offset(g.x1, y), 1f * uPx)
             label(measurer, if (d > 0) "+${d.toInt()}" else d.toInt().toString(), scaleStyle, g.x0 - 4 * uPx, y + 3 * uPx, end = true)
         }
         val on = eq.enabled
@@ -224,11 +217,10 @@ private fun Graph(app: AppState, sel: Int, onSelect: (Int) -> Unit) {
             val cx = g.x(f.toDouble())
             val cy = g.y(live.gains[b])
             val isSel = b == s
-            // Square handles: filled accent when selected, outlined otherwise.
-            val h = (if (isSel) 13f else 10f) * uPx
-            val tl = Offset(cx - h / 2, cy - h / 2)
-            if (isSel) drawRect(accent.color, tl, Size(h, h))
-            else { drawRect(tone.bg, tl, Size(h, h)); drawRect(tone.fg, tl, Size(h, h), style = Stroke(2f * uPx)) }
+            // Round handles: filled accent when selected, outlined otherwise.
+            val r = (if (isSel) 6.5f else 5f) * uPx
+            if (isSel) drawCircle(accent.color, r, Offset(cx, cy))
+            else { drawCircle(D.bg, r, Offset(cx, cy)); drawCircle(D.txt, r, Offset(cx, cy), style = Stroke(2f * uPx)) }
             label(measurer, if (eq.parametric) hzShort(f) else Eq.LABELS[b], if (isSel) labelSel else labelStyle, cx, (GRAPH_H - 6) * uPx, center = true)
         }
     }
@@ -271,7 +263,6 @@ private fun bandKnobs(app: AppState, b: Int): List<KnobSpec> {
 /** A flat knob: a 270° track with the value in the accent and a pointer. Drag up or down; double-tap resets. */
 @Composable
 private fun Knob(k: KnobSpec) {
-    val tone = LocalTone.current
     val accent = LocalAccent.current
     val uPx = LocalK.current * LocalDensity.current.density
     val spec = androidx.compose.runtime.rememberUpdatedState(k)
@@ -302,10 +293,10 @@ private fun Knob(k: KnobSpec) {
                 }
         ) {
             val f = if (k.log) (ln(k.value / k.min) / ln(k.max / k.min)).coerceIn(0f, 1f) else ((k.value - k.min) / (k.max - k.min)).coerceIn(0f, 1f)
-            drawKnob(f, tone.fill, tone.fg, accent.color, uPx)
+            drawKnob(f, D.ink3, D.txt, accent.color, uPx)
         }
-        BasicText(k.fmt(k.value), style = mt(15f, tone.fg, 300).copy(fontFeatureSettings = "tnum"), maxLines = 1)
-        BasicText(k.name, style = mt(11f, tone.dim), maxLines = 1)
+        BasicText(k.fmt(k.value), style = mt(14.5f, D.txt, 500).copy(fontFeatureSettings = "tnum"), maxLines = 1)
+        BasicText(k.name, style = dq(11.5f, D.mute, lh = 1.2f), maxLines = 1)
     }
 }
 

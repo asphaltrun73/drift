@@ -88,12 +88,6 @@ fun Mega(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** The old small caps title (kept for the EQ page until it is restyled). */
-@Composable
-internal fun AppTitle(s: String, modifier: Modifier = Modifier) {
-    BasicText(s.uppercase(), modifier.padding(start = 16.u, top = 12.u), style = mt(11f, D.mute, 600, track = 1.3f), maxLines = 1)
-}
-
 /** "WREN ellery": an artist name with its last word in the accent (names of two or more words). */
 fun nameText(name: String, accent: Color): AnnotatedString {
     val i = name.trimEnd().lastIndexOf(' ')
@@ -333,6 +327,3 @@ fun Modifier.tap(onTap: () -> Unit): Modifier = this.pressTilt().clickable(inter
     if (!app.drift.hold.Hold.refuse()) onTap()
 }
 
-/** Text style shorthand for a grey line. */
-@Composable
-fun muteStyle(size: Float = 12f): TextStyle = mt(size, D.mute)

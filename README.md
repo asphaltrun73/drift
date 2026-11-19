@@ -12,13 +12,15 @@ Drift is the fourth sibling of [Wheelhouse](https://github.com/asphaltrun73/whee
 
 ## Interface
 
-- **Type:** Questrial for the lowercase display words, Inter for everything else (both SIL OFL, bundled)
+- **Type:** Questrial for the display words and every list row — titles at 22 u over a grey line at 13 u; Inter for the giant page titles, the headings and anything numeric (both SIL OFL, bundled). A page's giant title takes the accent on its last two or three letters
 - **Home:** "DRIFT" and four big words — music, playlists, folders, settings — over a 3 × 9 wall of album covers that slowly turn over, shaded out to the right and bottom. Drag left for the shelves: pinned, recent, new
 - **Music:** the giant "music" clipped past the top-left corner; the headings row (ALBUMS, ARTISTS, SONGS, GENRES, PLAYLISTS) with the current one at the left margin; the row follows your finger at 0.8× and the title at 0.24×
 - **Rows:** no letter tiles or avatars — cover, title, grey line. An artist's last name shows in the accent
 - **Artist / album:** the cover blurred behind the top, rounded Play / Shuffle / Pin buttons
-- **Motion:** pages stack like cards (the one below drifts left and darkens); every scrolling page has a long, slow rubber band at top and bottom
-- **Mini player:** pitch black, flush with the bottom edge, on every page but Now Playing
+- **Now playing:** the album and the ones around it drift blurred across the top; a circled arrow pushed off the left edge, the cover you can throw sideways, the song, what is up next, and a panel of controls that comes up on a tap and leaves by itself
+- **Equalizer:** the response graph (drag a band), knobs for preamp, bass, treble, balance and width, presets as words, limiter and parametric switches
+- **Motion:** pages stack like cards (the one below drifts left and darkens); every scrolling page stretches as a whole — title, headings and rows — with a long, slow rubber band at top and bottom
+- **Mini player:** pitch black, flush with the bottom edge, on every page but Now Playing. Drift draws no status bar of its own — Android's is one swipe down away
 
 Portrait only.
 

@@ -203,30 +203,3 @@ fun Modifier.pressTilt(): Modifier = composed {
             }
         }
 }
-
-/**
- * Drift's on/off switch: a square outlined track that fills with the accent when on, and a solid
- * block that slides to the end it's set to.
- */
-@Composable
-fun MetroSwitch(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val tone = LocalTone.current
-    val acc = LocalAccent.current
-    val x by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.tween(180, easing = Swing), label = "switch")
-    Canvas(
-        modifier
-            .size(50.u, 24.u)
-            .clickable(interactionSource = null, indication = null) { if (!app.drift.hold.Hold.refuse()) onClick() }
-    ) {
-        val u = size.height / 24f
-        val b = 2f * u
-        drawRect(tone.fg, style = Stroke(b), topLeft = androidx.compose.ui.geometry.Offset(b / 2, b / 2), size = androidx.compose.ui.geometry.Size(size.width - b, size.height - b))
-        val inset = 4f * u
-        val thumbW = 12f * u
-        val travel = size.width - thumbW
-        val thumbX = travel * x
-        // The fill runs from the left edge to the thumb, in the accent (none when off).
-        if (x > 0.01f) drawRect(acc.color, androidx.compose.ui.geometry.Offset(inset, inset), androidx.compose.ui.geometry.Size((thumbX - inset).coerceAtLeast(0f), size.height - 2 * inset))
-        drawRect(tone.fg, androidx.compose.ui.geometry.Offset(thumbX, 0f), androidx.compose.ui.geometry.Size(thumbW, size.height))
-    }
-}
