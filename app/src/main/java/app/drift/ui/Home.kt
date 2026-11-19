@@ -146,10 +146,13 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
             )
             words.forEachIndexed { i, (w, n, go) ->
                 Row(Modifier.padding(bottom = 22.u)) {
-                    // The 64 u margin; beside "music" it holds the circled play button.
+                    // The 64 u margin; beside "music" it holds the circled play button. Home shows
+                    // no mini player, so this is where playback lives: it takes the accent while
+                    // something is playing, and a tap opens Now Playing.
                     Box(Modifier.width(64.u)) {
                         if (i == 0 && app.player.hasQueue) {
-                            CirclePlay(app.player.isPlaying, 40f, D.txt, Modifier.padding(start = 10.u, top = 9.u).tap { app.openNowPlaying() })
+                            val playing = app.player.isPlaying
+                            CirclePlay(playing, 40f, if (playing) acc.color else D.txt, Modifier.padding(start = 10.u, top = 9.u).tap { app.openNowPlaying() })
                         }
                     }
                     Row(Modifier.tap(go)) {
@@ -302,7 +305,7 @@ private fun WallTile(lib: Library, c: WallCell, uPx: Float) {
 private fun Shelves(app: AppState, home: HomeScreen) {
     val lib = app.library.library
     Rubber(Modifier.requiredWidth(SHELF_W.u).fillMaxHeight()) {
-        Column(Modifier.fillMaxSize().verticalScroll(home.shelfScroll).padding(start = 6.u, top = 22.u, bottom = 80.u)) {
+        Column(Modifier.fillMaxSize().verticalScroll(home.shelfScroll).padding(start = 6.u, top = 22.u, bottom = 28.u)) {
             // pinned
             val pins = app.pins.mapNotNull { p ->
                 when {

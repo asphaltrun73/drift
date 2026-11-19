@@ -288,7 +288,7 @@ fun RowLine(
 @Composable
 fun MiniPlayer(app: AppState, modifier: Modifier = Modifier) {
     val t = app.player.current
-    val show = t != null && !app.npOpen
+    val show = t != null && !app.npOpen && !app.homeOpen
     val gone by animateFloatAsState(if (show) 0f else 1f, tween(300, easing = Glide), label = "mini")
     if (t == null || gone >= 1f) return
     val uPx = with(LocalDensity.current) { 1.u.toPx() }

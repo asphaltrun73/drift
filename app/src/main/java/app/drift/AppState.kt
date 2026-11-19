@@ -201,6 +201,9 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     /** Now Playing is a page like the others, so it turns in and out and Back leaves it. */
     val npOpen: Boolean get() = nav.top is app.drift.nav.NowPlayingScreen
 
+    /** The home screen carries no mini player: the circled play beside "music" stands in for it. */
+    val homeOpen: Boolean get() = nav.top is app.drift.nav.HomeScreen
+
     fun openNowPlaying() {
         if (!player.hasQueue || npOpen) return
         // Already further down the stack (Now Playing → album → now playing): go back to it.
