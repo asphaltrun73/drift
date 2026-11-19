@@ -13,13 +13,16 @@ Drift is the fourth sibling of [Wheelhouse](https://github.com/asphaltrun73/whee
 ## Interface
 
 - **Type:** Questrial for the display words and every list row — titles at 22 u over a grey line at 13 u; Inter for the giant page titles, the headings and anything numeric (both SIL OFL, bundled). A page's giant title takes the accent on its last two or three letters
-- **Home:** four big words — music, playlists, folders, settings — over a 4 × 12 wall of album covers that keep turning over, the last column shaded away and the bottom row fading out. Drag left for the shelves: pinned, recent, new
-- **Music:** the giant "music" clipped past the top-left corner; the headings row (ALBUMS, ARTISTS, SONGS, GENRES, PLAYLISTS) with the current one at the left margin; the row follows your finger at 0.8× and the title at 0.24×
+- **Home:** six big words — music, cover flow (always in the accent), playlists, folders, my list, settings — over a 4 × 12 wall of album covers that keep turning over, the last column shaded away and the bottom row fading out. The play button sits in the bottom-right corner, Now Playing's own button, and a tap opens it. Drag left for the shelves: pinned, recent and new, each a carousel that snaps with the middle cover biggest
+- **Music:** the giant "music" clipped past the top-left corner and still while you swipe; the headings row (ALBUMS, ARTISTS, SONGS, GENRES, PLAYLISTS) with the current one at the left margin, following your finger at 0.8×
+- **Cover flow:** the albums in a row, each turned 64° away and mirrored in the floor; tap the front one and it flies at you, turning over onto the album's page
+- **Playlists of your own:** made here and kept by path, so a rescan never empties them. "my list" is the curated one, in the home menu. A long press on any song offers: play next, add to the queue, add to my list, add to a playlist, love, go to the album or the artist
 - **Rows:** no letter tiles or avatars — cover, title, grey line. An artist's last name shows in the accent
 - **Artist / album:** the cover blurred behind the top, rounded Play / Shuffle / Pin buttons
-- **Now playing:** the album and the ones around it drift blurred across the top, with a circled arrow pushed off the left edge; then the cover (throw it sideways to change track), the song and the artist, the time bar, the format with its unit, and a row of thin rings — shuffle, back, the Sony play/pause turn, forward, repeat
+- **Now playing:** pitch black, with the way back and the heart as thin rings pushed off either edge, mirrored; then the album it is from, the cover (throw it sideways to change track), the song and the artist, the time bar, the format with its unit, and a row of the same rings — shuffle, back, the Sony play/pause turn, forward, repeat
 - **Equalizer:** the response graph (drag a band), knobs for preamp, bass, treble, balance and width, presets as words, limiter and parametric switches
-- **Motion:** pages stack like cards (the one below drifts left and darkens); every scrolling page stretches as a whole — title, headings and rows — with a long, slow rubber band at top and bottom
+- **Motion:** pages stack like cards (the one below drifts left and darkens); every scrolling page stretches as a whole — title, headings and rows — with a long, slow rubber band at top and bottom. Every duration comes from `Motion` in `ui/Design.kt`
+- **Volume:** a line of Drift's own at the right edge with the level above it, both in the accent; slide it to set the level
 - **Mini player:** pitch black, flush with the bottom edge, on every page but Now Playing. Drift draws no status bar of its own — Android's is one swipe down away
 
 Portrait only.
