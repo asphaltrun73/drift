@@ -415,6 +415,7 @@ private fun DrawScope.drawSonyPlayPause(t: Float, fg: Color) {
 /** The bar: touch anywhere on it to seek, and the times underneath it. */
 @Composable
 private fun Seek(app: AppState, modifier: Modifier = Modifier) {
+    val acc = accent()
     val t = app.player.current ?: return
     val playing = app.player.isPlaying
     var seq by remember { mutableIntStateOf(0) }
@@ -458,8 +459,8 @@ private fun Seek(app: AppState, modifier: Modifier = Modifier) {
                 val y = (size.height - h) / 2f
                 drawRoundRect(Color(0xFF2A2A2A), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
                 val w = size.width * frac
-                drawRoundRect(Color.White, Offset(0f, y), Size(w, h), CornerRadius(h / 2))
-                drawCircle(Color.White, 7f * uPx, Offset(w, size.height / 2f))
+                drawRoundRect(acc.color, Offset(0f, y), Size(w, h), CornerRadius(h / 2))
+                drawCircle(acc.color, 7f * uPx, Offset(w, size.height / 2f))
             }
         }
         Row(Modifier.fillMaxWidth()) {
