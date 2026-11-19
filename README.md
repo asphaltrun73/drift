@@ -17,7 +17,7 @@ Drift is the fourth sibling of [Wheelhouse](https://github.com/asphaltrun73/whee
 - **Music:** the giant "music" clipped past the top-left corner; the headings row (ALBUMS, ARTISTS, SONGS, GENRES, PLAYLISTS) with the current one at the left margin; the row follows your finger at 0.8× and the title at 0.24×
 - **Rows:** no letter tiles or avatars — cover, title, grey line. An artist's last name shows in the accent
 - **Artist / album:** the cover blurred behind the top, rounded Play / Shuffle / Pin buttons
-- **Now playing:** the album and the ones around it drift blurred across the top; a circled arrow pushed off the left edge; the seek bar and a row of thin rings — shuffle, back, the Sony play/pause turn, forward, repeat — across the middle; the cover (throw it sideways to change track), the song and the artist along the foot
+- **Now playing:** the album and the ones around it drift blurred across the top, with a circled arrow pushed off the left edge; then the cover (throw it sideways to change track), the song and the artist, the time bar, the format with its unit, and a row of thin rings — shuffle, back, the Sony play/pause turn, forward, repeat
 - **Equalizer:** the response graph (drag a band), knobs for preamp, bass, treble, balance and width, presets as words, limiter and parametric switches
 - **Motion:** pages stack like cards (the one below drifts left and darkens); every scrolling page stretches as a whole — title, headings and rows — with a long, slow rubber band at top and bottom
 - **Mini player:** pitch black, flush with the bottom edge, on every page but Now Playing. Drift draws no status bar of its own — Android's is one swipe down away

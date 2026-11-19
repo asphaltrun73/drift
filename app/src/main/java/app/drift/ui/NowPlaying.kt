@@ -62,6 +62,7 @@ import app.drift.AppState
 import app.drift.Key
 import app.drift.data.Album
 import app.drift.data.LibraryBuilder
+import app.drift.data.Track
 import app.drift.duration
 import app.drift.hold.Hold
 import app.drift.longFormat
@@ -79,7 +80,7 @@ import kotlinx.coroutines.launch
 /** Everything sits 12 u lower than the mockup, which left room for a status bar Drift no longer draws. */
 private const val DROP = 12f
 private const val BACKDROP_H = 300f
-private const val ART = 150f
+private const val ART = 196f
 
 // ------------------------------------------------------------------------------------ related
 
@@ -209,17 +210,12 @@ fun NowPlayingPage(app: AppState) {
             }
         }
 
-        // In the open middle of the screen: the seek bar, then the transport.
-        Seek(app, Modifier.fillMaxWidth().offset(y = 256.u).padding(horizontal = 24.u))
-        Transport(app, Modifier.fillMaxWidth().offset(y = 300.u).padding(horizontal = 18.u))
-
-        // The cover and the song sit at the foot of the screen; both come in from the side when
-        // the track changes.
+        // Top to bottom from here: the cover and the song, the time, the format, the buttons.
         key(t.id) {
             val enter = remember { Animatable(0f) }
             LaunchedEffect(Unit) { enter.animateTo(1f, tween(400, easing = Glide)) }
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 20.u, end = 20.u, bottom = 26.u),
+                Modifier.fillMaxWidth().offset(y = (112f + DROP).u).padding(horizontal = 20.u),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 CoverSwipe(
@@ -246,7 +242,27 @@ fun NowPlayingPage(app: AppState) {
                 }
             }
         }
+
+        Seek(app, Modifier.fillMaxWidth().offset(y = 418.u).padding(horizontal = 24.u))
+        BasicText(
+            npFormat(app, t),
+            Modifier.fillMaxWidth().offset(y = 470.u),
+            style = mt(11f, D.mute, 600, track = 1.2f, align = TextAlign.Center), maxLines = 1,
+        )
+        Transport(app, Modifier.fillMaxWidth().offset(y = 506.u).padding(horizontal = 18.u))
     }
+}
+
+/** The format with its unit: "FLAC · 44.1 kHz / 24-bit", "MP3 · 320 kbps", "AAC · 256 kbps". */
+private fun npFormat(app: AppState, t: Track): String {
+    val info = app.library.streamInfo[t.id]
+    val kbps = ((t.bitrate + 500) / 1000).takeIf { it > 0 }
+    if (info != null && (t.isFlac || t.ext == "wav")) {
+        val khz = (info.sampleRate / 1000.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it) }
+        return "${if (t.isFlac) "FLAC" else "WAV"} · $khz kHz / ${info.bits}-bit"
+    }
+    val short = app.longFormat(t).substringBefore(' ')
+    return if (kbps != null && !t.isFlac && t.ext != "dsf" && t.ext != "dff") "$short · $kbps kbps" else app.longFormat(t)
 }
 
 // ------------------------------------------------------------------------------------ cover
@@ -448,8 +464,6 @@ private fun Seek(app: AppState, modifier: Modifier = Modifier) {
         }
         Row(Modifier.fillMaxWidth()) {
             BasicText(duration(shown), style = mt(11.5f, D.mute).copy(fontFeatureSettings = "tnum"))
-            Box(Modifier.weight(1f))
-            BasicText(app.longFormat(t), style = mt(11f, D.mute, 600, track = 1.2f), maxLines = 1)
             Box(Modifier.weight(1f))
             BasicText("-" + duration((dur - shown).coerceAtLeast(0)), style = mt(11.5f, D.mute).copy(fontFeatureSettings = "tnum"))
         }
