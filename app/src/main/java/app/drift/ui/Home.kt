@@ -177,7 +177,7 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
 // ------------------------------------------------------------------------------------ art wall
 
 private const val WALL_COLS = 4
-private const val WALL_ROWS = 9
+private const val WALL_ROWS = 12
 private const val CELL = 46f
 private val TurnEase = CubicBezierEasing(0.45f, 0.05f, 0.2f, 1f)
 
@@ -224,7 +224,8 @@ private fun ArtWall(app: AppState, modifier: Modifier) {
     val lib = app.library.library
     val uPx = with(LocalDensity.current) { 1.u.toPx() }
     Wall.fill(lib)
-    // On each beat one cell turns over, slowly, to a cover not already on the wall: a lazier beat
+    // On each beat one cell turns over, slowly, to a cover not already on the wall — beats land often
+    // enough that several cells are mid-turn at once, each taking the same 2.8 s. A lazier beat
     // while paused. Only while home is on screen (this effect leaves with the page).
     LaunchedEffect(Unit) {
         Wall.cells.forEach { it.angle.snapTo(it.turns * 180f) }
@@ -243,7 +244,7 @@ private fun ArtWall(app: AppState, modifier: Modifier) {
                     launch { c.angle.animateTo(n * 180f, tween(2800, easing = TurnEase)) }
                 }
             }
-            delay((if (app.player.isPlaying) 1100L else 1900L) + Random.nextLong(700))
+            delay((if (app.player.isPlaying) 420L else 760L) + Random.nextLong(340))
         }
     }
     val h = WALL_ROWS * CELL

@@ -13,7 +13,7 @@ Drift is the fourth sibling of [Wheelhouse](https://github.com/asphaltrun73/whee
 ## Interface
 
 - **Type:** Questrial for the display words and every list row — titles at 22 u over a grey line at 13 u; Inter for the giant page titles, the headings and anything numeric (both SIL OFL, bundled). A page's giant title takes the accent on its last two or three letters
-- **Home:** "DRIFT" and four big words — music, playlists, folders, settings — over a 4 × 9 wall of album covers that slowly turn over, the last column shaded away and the bottom row fading out. Drag left for the shelves: pinned, recent, new
+- **Home:** "DRIFT" and four big words — music, playlists, folders, settings — over a 4 × 12 wall of album covers that keep turning over, the last column shaded away and the bottom row fading out. Drag left for the shelves: pinned, recent, new
 - **Music:** the giant "music" clipped past the top-left corner; the headings row (ALBUMS, ARTISTS, SONGS, GENRES, PLAYLISTS) with the current one at the left margin; the row follows your finger at 0.8× and the title at 0.24×
 - **Rows:** no letter tiles or avatars — cover, title, grey line. An artist's last name shows in the accent
 - **Artist / album:** the cover blurred behind the top, rounded Play / Shuffle / Pin buttons
