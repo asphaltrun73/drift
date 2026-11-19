@@ -15,6 +15,7 @@ import android.provider.Settings
 import app.drift.data.LibraryStatus
 import app.drift.hold.Hold
 import app.drift.tile.NowTile
+import app.drift.data.UserLists
 import app.drift.data.audioPermission
 import app.drift.data.imagePermission
 import androidx.compose.runtime.Recomposer
@@ -59,6 +60,7 @@ class MainActivity : ComponentActivity() {
         }
         if (app.library.hasPermission()) app.library.refresh() else app.requestAccess()
         if (intent?.action == NowTile.OPEN_NOW_PLAYING) app.openNowPlayingWhenReady()
+        importFrom(intent)
 
         // Drift's motion is part of its design, so it ignores the system "animation scale"
         // developer setting (which is 0 on this device and would make every slide jump).
@@ -91,9 +93,16 @@ class MainActivity : ComponentActivity() {
         // Home button while Drift is the home screen: back to the top menu, like an iPod.
         if (intent.hasCategory(Intent.CATEGORY_HOME)) { app.backToRoot(); return }
         if (intent.action == NowTile.OPEN_NOW_PLAYING) { app.openNowPlayingWhenReady(); return }
+        importFrom(intent)
         if (intent.getBooleanExtra("bench_slides", false)) app.runSlideBench()
         if (intent.hasExtra("slowmo")) FixedMotion.factor = intent.getFloatExtra("slowmo", 1f).coerceIn(1f, 20f)
         if (intent.getBooleanExtra("sony_dump", false)) app.sony.dump()
+    }
+
+    /** `--es import_list <file>` (and optionally `--es into <list>`): songs gathered elsewhere. */
+    private fun importFrom(intent: Intent?) {
+        val file = intent?.getStringExtra("import_list") ?: return
+        app.importList(file, intent.getStringExtra("into") ?: UserLists.MY_LIST)
     }
 
     override fun onResume() {

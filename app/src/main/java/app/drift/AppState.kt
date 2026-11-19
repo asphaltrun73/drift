@@ -354,6 +354,29 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         player.release()
     }
 
+    /**
+     * A one-off import into a list made here, for songs gathered somewhere else:
+     * `am start -n app.drift/.MainActivity --es import_list <file> [--es into <list>]`.
+     * The file holds one song per line, as `<volume>/<relative path><file name>` — the same way
+     * [app.drift.data.UserLists] holds them, so a rescan of the card cannot break them.
+     */
+    fun importList(path: String?, into: String = app.drift.data.UserLists.MY_LIST) {
+        val file = if (path.isNullOrBlank()) java.io.File(appContext.getExternalFilesDir(null), "import.txt") else java.io.File(path)
+        scope.launch {
+            val keys = runCatching { file.readLines() }.getOrNull()?.map { it.trim() }?.filter { it.isNotEmpty() }
+            if (keys.isNullOrEmpty()) { showToast("Nothing to import"); return@launch }
+            kotlinx.coroutines.withTimeoutOrNull(20_000) { snapshotFlow { library.library }.first { !it.isEmpty } }
+            val known = library.library.tracks.associateBy { app.drift.data.UserLists.key(it) }
+            var added = 0
+            var gone = 0
+            for (k in keys) {
+                val t = known[k]
+                if (t == null) gone++ else if (lists.add(into, t)) added++
+            }
+            showToast("$into: $added added" + if (gone > 0) ", $gone not on the card" else "")
+        }
+    }
+
     /** Slide self-test (`--ez bench_slides true`): 8 push/pop pairs, nothing else moving. */
     fun runSlideBench() = scope.launch {
         nav.toRoot()
