@@ -164,7 +164,7 @@ class RubberBand(private val maxPx: Float, private val scope: CoroutineScope) : 
         val from = value
         raw = 0f
         job = scope.launch {
-            animate(from, 0f, animationSpec = tween(1250, easing = RubberEase)) { v, _ -> value = v }
+            animate(from, 0f, animationSpec = tween(Motion.RUBBER, easing = RubberEase)) { v, _ -> value = v }
         }
     }
 }
@@ -342,7 +342,7 @@ fun Pill(label: String, icon: Glyphs?, primary: Boolean, iconScale: Float = 0.62
 @Composable
 fun Sw(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val acc = accent()
-    val x by animateFloatAsState(if (on) 1f else 0f, tween(200, easing = Glide), label = "sw")
+    val x by animateFloatAsState(if (on) 1f else 0f, tween(Motion.SHEET, easing = Glide), label = "sw")
     Box(
         modifier.size(42.u, 24.u).clip(RoundedCornerShape(12.u))
             .background(androidx.compose.ui.graphics.lerp(D.ink3, acc.color, x))
@@ -390,7 +390,7 @@ fun RowLine(
 fun MiniPlayer(app: AppState, modifier: Modifier = Modifier) {
     val t = app.player.current
     val show = t != null && !app.npOpen && !app.homeOpen
-    val gone by animateFloatAsState(if (show) 0f else 1f, tween(300, easing = Glide), label = "mini")
+    val gone by animateFloatAsState(if (show) 0f else 1f, tween(Motion.MINI, easing = Glide), label = "mini")
     if (t == null || gone >= 1f) return
     val uPx = with(LocalDensity.current) { 1.u.toPx() }
     Row(

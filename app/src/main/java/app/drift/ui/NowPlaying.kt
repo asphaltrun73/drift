@@ -116,7 +116,7 @@ fun NowPlayingPage(app: AppState) {
         // Top to bottom from here: the cover and the song, the time, the format, the buttons.
         key(t.id) {
             val enter = remember { Animatable(0f) }
-            LaunchedEffect(Unit) { enter.animateTo(1f, tween(400, easing = Glide)) }
+            LaunchedEffect(Unit) { enter.animateTo(1f, tween(Motion.PAGE_IN, easing = Glide)) }
             Column(
                 Modifier.fillMaxWidth().offset(y = (112f + DROP).u).padding(horizontal = 20.u),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -200,7 +200,7 @@ private fun CoverSwipe(app: AppState, modifier: Modifier, content: @Composable (
                         if (locked) { c.consume(); scope.launch { dx.snapTo(x) } }
                     }
                     if (!locked) return@awaitEachGesture
-                    scope.launch { dx.animateTo(0f, tween(300, easing = Glide)) }
+                    scope.launch { dx.animateTo(0f, tween(Motion.SWAP, easing = Glide)) }
                     if (abs(x) > 50f * uPx) app.press(if (x < 0) Key.Next else Key.Prev)
                 }
             }

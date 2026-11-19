@@ -44,7 +44,7 @@ fun SheetView(app: AppState) {
     val acc = accent()
     val uPx = with(androidx.compose.ui.platform.LocalDensity.current) { 1.u.toPx() }
     val show = remember { Animatable(0f) }
-    LaunchedEffect(s) { show.snapTo(0f); show.animateTo(1f, tween(220, easing = Glide)) }
+    LaunchedEffect(s) { show.snapTo(0f); show.animateTo(1f, tween(Motion.SHEET, easing = Glide)) }
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer { alpha = show.value }
@@ -86,7 +86,7 @@ fun AskView(app: AppState) {
     var text by remember(a) { mutableStateOf(a.initial) }
     val focus = remember { FocusRequester() }
     val show = remember { Animatable(0f) }
-    LaunchedEffect(a) { show.animateTo(1f, tween(200, easing = Glide)); runCatching { focus.requestFocus() } }
+    LaunchedEffect(a) { show.animateTo(1f, tween(Motion.SHEET, easing = Glide)); runCatching { focus.requestFocus() } }
     fun done() { app.ask = null; a.done(text) }
     Box(
         Modifier.fillMaxSize()

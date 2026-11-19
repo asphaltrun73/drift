@@ -123,10 +123,10 @@ private fun Pages(app: AppState, modifier: Modifier) {
             p.snapTo(0f)
             if (fwd) {
                 under = old; top = target
-                p.animateTo(1f, tween(380, easing = Glide))
+                p.animateTo(1f, tween(Motion.PAGE_IN, easing = Glide))
             } else {
                 under = target; top = old
-                p.animateTo(1f, tween(320, easing = CardOut))
+                p.animateTo(1f, tween(Motion.PAGE_OUT, easing = CardOut))
             }
         } finally {
             under = null
@@ -232,7 +232,7 @@ private fun Toast(msg: String?, modifier: Modifier) {
     var shown by remember { mutableStateOf("") }
     if (msg != null) shown = msg
     val acc = accent()
-    AnimatedVisibility(msg != null, modifier, enter = fadeIn(tween(160)), exit = fadeOut(tween(200))) {
+    AnimatedVisibility(msg != null, modifier, enter = fadeIn(tween(Motion.FADE)), exit = fadeOut(tween(Motion.SHEET))) {
         BasicText(
             shown,
             Modifier.background(acc.color, androidx.compose.foundation.shape.RoundedCornerShape(18.u)).padding(horizontal = 14.u, vertical = 8.u),

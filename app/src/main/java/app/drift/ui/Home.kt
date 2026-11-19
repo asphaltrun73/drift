@@ -87,7 +87,7 @@ fun HomePage(app: AppState, home: HomeScreen) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(home.shelves) {
         val to = if (home.shelves) -max else 0f
-        if (x.value != to) x.animateTo(to, tween(420, easing = Glide))
+        if (x.value != to) x.animateTo(to, tween(Motion.TAB, easing = Glide))
     }
     Box(
         Modifier.fillMaxSize().clipToBounds()
@@ -124,7 +124,7 @@ fun HomePage(app: AppState, home: HomeScreen) {
                     val vel = vt.calculateVelocity().x / uPx / 1000f
                     val open = if (abs(vel) > 0.35f) vel < 0 else x.value < -max / 2f
                     if (open != home.shelves) home.shelves = open
-                    else scope.launch { x.animateTo(if (open) -max else 0f, tween(420, easing = Glide)) }
+                    else scope.launch { x.animateTo(if (open) -max else 0f, tween(Motion.TAB, easing = Glide)) }
                 }
             }
     ) {
@@ -266,7 +266,7 @@ private fun ArtWall(app: AppState, modifier: Modifier) {
                     val n = c.turns + 1
                     if (n % 2 == 1) c.b = al else c.a = al
                     c.turns = n
-                    launch { c.angle.animateTo(n * 180f, tween(2800, easing = TurnEase)) }
+                    launch { c.angle.animateTo(n * 180f, tween(Motion.WALL_TURN, easing = TurnEase)) }
                 }
             }
             delay((if (app.player.isPlaying) 420L else 760L) + Random.nextLong(340))
@@ -274,30 +274,37 @@ private fun ArtWall(app: AppState, modifier: Modifier) {
     }
     val h = WALL_ROWS * CELL
     Column(
+        // The wall stands on pitch black, so every mask is just black painted over it. That saves
+        // the offscreen buffer a DstIn mask would need — which the whole wall would have to be
+        // re-rendered into every time one cell turned.
         modifier.size((WALL_COLS * CELL).u, h.u)
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                // The dimming layer over the covers, darker towards the right.
+                // The dimming over the covers, deeper towards the right.
                 drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.45f to Color.Black.copy(alpha = 0.65f), 1f to Color.Black.copy(alpha = 0.76f)))
-                // Shaded off across the last column alone: the first three stay whole.
+                // The last column shaded away; the first three stay whole. Each fade is painted
+                // over its own strip only, so the GPU never fills the whole wall twice over.
+                val W = size.width
+                val H = size.height
+                val colX = W * 0.75f
                 drawRect(
                     Brush.horizontalGradient(
-                        0f to Color.Black, 0.75f to Color.Black, 0.83f to Color.Black.copy(alpha = 0.72f),
-                        0.92f to Color.Black.copy(alpha = 0.26f), 1f to Color.Transparent,
+                        0f to Color.Transparent, 0.32f to Color.Black.copy(alpha = 0.28f),
+                        0.68f to Color.Black.copy(alpha = 0.74f), 1f to Color.Black,
+                        startX = colX, endX = W,
                     ),
-                    blendMode = BlendMode.DstIn,
+                    topLeft = androidx.compose.ui.geometry.Offset(colX, 0f),
+                    size = androidx.compose.ui.geometry.Size(W - colX, H),
                 )
-                // …and, by the same 138 u, up from the bottom of the last row.
-                val H = size.height
                 val f = 138f * uPx
-                fun at(px: Float) = ((H - px) / H).coerceIn(0f, 1f)
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Color.Black, at(f) to Color.Black, at(91f * uPx) to Color.Black.copy(alpha = 0.8f),
-                        at(47f * uPx) to Color.Black.copy(alpha = 0.3f), at(4f * uPx) to Color.Transparent, 1f to Color.Transparent,
+                        0f to Color.Transparent, 0.34f to Color.Black.copy(alpha = 0.2f),
+                        0.66f to Color.Black.copy(alpha = 0.7f), 1f to Color.Black,
+                        startY = H - f, endY = H,
                     ),
-                    blendMode = BlendMode.DstIn,
+                    topLeft = androidx.compose.ui.geometry.Offset(0f, H - f),
+                    size = androidx.compose.ui.geometry.Size(W, f),
                 )
             },
     ) {
@@ -309,20 +316,37 @@ private fun ArtWall(app: AppState, modifier: Modifier) {
     }
 }
 
+/**
+ * A cell holds both of its covers and turns between them. The angle is read while drawing, never in
+ * composition, so a cell mid-turn costs one layer update a frame and nothing else — with a dozen of
+ * them turning at once that is the difference between a smooth home screen and a stuttering one.
+ */
 @Composable
 private fun WallTile(lib: Library, c: WallCell, uPx: Float) {
-    val ang = c.angle.value
-    val norm = ((ang % 360f) + 360f) % 360f
-    val backShows = norm >= 90f && norm < 270f
-    val al = if (backShows) c.b else c.a
+    val a = c.a
+    val b = c.b
+    Box(Modifier.size(CELL.u)) {
+        if (a != null) WallFace(lib, a, c, uPx, back = false)
+        if (b != null) WallFace(lib, b, c, uPx, back = true)
+    }
+}
+
+/** True once the cell has turned past edge-on, when its other face is the one looking out. */
+private fun isBack(ang: Float): Boolean {
+    val n = ((ang % 360f) + 360f) % 360f
+    return n >= 90f && n < 270f
+}
+
+@Composable
+private fun WallFace(lib: Library, al: Album, c: WallCell, uPx: Float, back: Boolean) {
     Box(
         Modifier.size(CELL.u).graphicsLayer {
-            rotationY = if (backShows) ang + 180f else ang
+            val ang = c.angle.value
+            rotationY = if (back) ang + 180f else ang
             cameraDistance = 260f * uPx / 72f
+            alpha = if (isBack(ang) == back) 1f else 0f
         }
-    ) {
-        if (al != null) AlbumArt(lib, al.cover, CELL)
-    }
+    ) { AlbumArt(lib, al.cover, CELL) }
 }
 
 // ------------------------------------------------------------------------------------ shelves

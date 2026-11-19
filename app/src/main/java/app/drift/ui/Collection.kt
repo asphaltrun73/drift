@@ -82,7 +82,7 @@ fun PivotPage(app: AppState, sc: PivotScreen) {
     val target = 16f * uPx - (tabX[item] ?: 0f)
     LaunchedEffect(target, tabX.size) {
         if (tabX.size < n) return@LaunchedEffect
-        if (!placed) { base.snapTo(target); placed = true } else base.animateTo(target, tween(420, easing = Glide))
+        if (!placed) { base.snapTo(target); placed = true } else base.animateTo(target, tween(Motion.TAB, easing = Glide))
     }
     val drag = remember { Animatable(0f) }     // the finger's sideways travel, px
 
@@ -98,7 +98,7 @@ fun PivotPage(app: AppState, sc: PivotScreen) {
             horizontalArrangement = Arrangement.spacedBy(18.u),
         ) {
             for (p in all) {
-                val on by animateFloatAsState(if (p == item) 1f else 0f, tween(300), label = "tab")
+                val on by animateFloatAsState(if (p == item) 1f else 0f, tween(Motion.SWAP), label = "tab")
                 BasicText(
                     p.label.uppercase(),
                     Modifier.onPlaced { tabX[p] = it.positionInParentX() }.tap {
@@ -147,13 +147,13 @@ fun PivotPage(app: AppState, sc: PivotScreen) {
                                 drag.snapTo(0f)
                                 sc.go(all[cur + dir], dir)
                             }
-                        } else scope.launch { drag.animateTo(0f, tween(420, easing = Glide)) }
+                        } else scope.launch { drag.animateTo(0f, tween(Motion.TAB, easing = Glide)) }
                     }
                 }
         ) {
             key(item) {
                 val enter = remember { Animatable(if (sc.shift == 0) 1f else 0f) }
-                LaunchedEffect(Unit) { if (enter.value < 1f) enter.animateTo(1f, tween(300, easing = Glide)) }
+                LaunchedEffect(Unit) { if (enter.value < 1f) enter.animateTo(1f, tween(Motion.SWAP, easing = Glide)) }
                 Box(
                     Modifier.fillMaxSize().graphicsLayer {
                         val p = enter.value
@@ -247,7 +247,7 @@ private fun LetterBadge(entries: List<Entry>, grid: LazyGridState, modifier: Mod
     LaunchedEffect(grid.isScrollInProgress) {
         if (grid.isScrollInProgress) show = true else { delay(700); show = false }
     }
-    val p by animateFloatAsState(if (show && letter != null) 1f else 0f, tween(200), label = "badge")
+    val p by animateFloatAsState(if (show && letter != null) 1f else 0f, tween(Motion.FADE), label = "badge")
     if (p <= 0f) return
     Box(
         modifier.size(64.u).graphicsLayer { alpha = p; scaleX = 0.8f + 0.2f * p; scaleY = scaleX }
@@ -268,7 +268,7 @@ private fun JumpGrid(app: AppState, entries: List<Entry>, grid: LazyGridState) {
     }
     val scope = rememberCoroutineScope()
     val show = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { show.animateTo(1f, tween(220, easing = Glide)) }
+    LaunchedEffect(Unit) { show.animateTo(1f, tween(Motion.SHEET, easing = Glide)) }
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer { val p = show.value; alpha = p; scaleX = 1.06f - 0.06f * p; scaleY = scaleX }

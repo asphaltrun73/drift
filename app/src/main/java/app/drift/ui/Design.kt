@@ -54,6 +54,11 @@ object Geo {
     const val WHEEL_AREA_TOP = WIN_Y + WIN_H + 10f
 }
 
+/**
+ * Every duration in the interface, in one place, so the whole thing moves at one pace: a page and a
+ * menu and a mini player all take about a third of a second, small things half that, and only the
+ * rubber band and the wall's slow turns are allowed to be leisurely.
+ */
 object Motion {
     const val SLIDE_MS = 240          // menu push / pop
     const val FLASH_MS = 140L         // wheel label press feedback
@@ -61,6 +66,23 @@ object Motion {
     const val LETTER_MS = 700L        // fast-scroll index letter lingers this long after the last step
     const val HOLD_MS = 550L
     const val SLEEP_EXTRA_MS = 650L
+
+    /** A page coming over the top, and the one under it going back. */
+    const val PAGE_IN = 340
+    const val PAGE_OUT = 300
+    /** Menus, the letter grid, the name prompt. */
+    const val SHEET = 200
+    /** The mini player arriving or leaving. */
+    const val MINI = 280
+    /** The headings row settling after a swipe, and a list sliding in behind it. */
+    const val TAB = 360
+    const val SWAP = 280
+    /** Anything that only fades. */
+    const val FADE = 180
+    /** The rubber band's long drift back. */
+    const val RUBBER = 1250
+    /** One cell of the art wall turning over. */
+    const val WALL_TURN = 2800
 }
 
 private fun hex(v: Long) = Color(0xFF000000 or v)
