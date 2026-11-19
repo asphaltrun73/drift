@@ -128,17 +128,16 @@ fun AppState.holdMenu(): ListScreen = ListScreen("HOLD Switch") {
     if (!enabled) return@ListScreen listOf(toggle, Item("Turn it on in one player only", info = true))
     val off = app.drift.hold.Hold.canTurnScreenOff(appContext)
     val on = app.drift.hold.Hold.canTurnScreenOn(appContext)
-    listOf(
+    listOfNotNull(
         toggle,
         Item("Locks touch & side keys", "Always", info = true),
         Item("Screen off on HOLD", if (off) "Allowed" else "Allow", chevron = !off) {
             if (!off) runCatching { appContext.startActivity(app.drift.hold.Hold.adminPrompt(appContext).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         },
-        Item("Screen on on release", if (on) "Allowed" else "Not allowed", chevron = !on) {
-            if (!on) runCatching {
-                appContext.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", appContext.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-        },
+        // Android 14 keeps TURN_SCREEN_ON for system apps: there is no screen to send the user to,
+        // so say what has to be run instead of pretending it can be tapped.
+        Item("Screen on on release", if (on) "Allowed" else "Not allowed", info = true),
+        if (on) null else Item("adb shell cmd appops set ${appContext.packageName} TURN_SCREEN_ON allow", "The only way Android grants it", info = true),
     )
 }
 
