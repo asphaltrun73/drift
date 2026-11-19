@@ -235,7 +235,9 @@ fun ListPage(app: AppState, sc: ListScreen) {
                 val it = items[k]
                 val color = if (it.check || it.glyph == Glyph.Play) acc.color else D.txt
                 RowLine(
-                    AnnotatedString(it.label), it.right, it.art, lib, it.spec,
+                    // A menu row's own text is its second line, so the tag goes in by name: passed
+                    // positionally it lands in the grey right-hand slot instead of the accent one.
+                    AnnotatedString(it.label), it.right, it.art, lib, spec = it.spec,
                     titleColor = color,
                     trailing = if (it.toggle != null) ({ Sw(it.toggle) { app.tapRow(sc, k) } }) else null,
                     onLong = it.onLong,
