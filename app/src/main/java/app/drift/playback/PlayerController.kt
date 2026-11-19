@@ -174,16 +174,22 @@ class PlayerController(private val context: Context) {
     val maxVolume: Int get() = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
     val volume: Int get() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
 
-    /** Returns false if Android held the level back (hearing-safety limit needs confirming). */
-    fun stepVolume(dir: Int): Boolean {
-        val target = (volume + dir).coerceIn(0, maxVolume)
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-        if (volume != target && dir > 0) {
-            // Over the safe-listening limit: let Android show its own confirmation.
-            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
-            return false
-        }
-        return true
+    /** Straight to a level (the volume bar being dragged). */
+    fun setVolume(level: Int) {
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, level.coerceIn(0, maxVolume), 0)
+    }
+
+    /** One step, with no system UI of any kind: Drift draws the level itself. */
+    fun stepVolume(dir: Int) {
+        setVolume(volume + dir)
+    }
+
+    /**
+     * Only for the safe-listening limit: Android refuses to raise the level past it until the user
+     * confirms, and that confirmation is its own dialog, which only appears with FLAG_SHOW_UI.
+     */
+    fun askLoud() {
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
     }
 
     // ---------------------------------------------------------------- state sync & persistence

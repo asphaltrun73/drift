@@ -66,6 +66,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     val eq = app.drift.audio.EqSettings.get(context)
     val appContext: Context = context.applicationContext
 
+
     init {
         player.connect()
         sony.connect()
@@ -118,6 +119,65 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     var toast by mutableStateOf<String?>(null)
         private set
     private var toastJob: Job? = null
+
+    // ---------------------------------------------------------------- volume
+
+    /**
+     * Drift draws the volume itself (a line at the right edge), so the system's own panel never
+     * appears: every change goes through here and the bar shows for a moment afterwards.
+     */
+    var volume by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    var volumeShown by mutableStateOf(false)
+        private set
+    private var volumeJob: Job? = null
+
+    val volumeMax: Int get() = player.maxVolume.coerceAtLeast(1)
+
+    /**
+     * The A306's volume keys never reach an app: Sony's volume panel takes them first. So the bar
+     * also listens for the level changing, whoever changed it, and comes up just the same.
+     */
+    private val volumeWatch = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            if (player.volume != volume) showVolume()
+        }
+    }
+
+    init {
+        volume = player.volume
+        runCatching {
+            appContext.contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI, true, volumeWatch)
+        }
+    }
+
+    fun stepVolume(dir: Int) {
+        val before = player.volume
+        player.stepVolume(dir)
+        showVolume()
+        // The level is read back a moment later: the audio service applies it asynchronously, and
+        // if a raise simply did not take, it is the safe-listening limit asking to be confirmed.
+        scope.launch {
+            delay(140)
+            volume = player.volume
+            if (dir > 0 && player.volume == before && before < volumeMax) player.askLoud()
+        }
+    }
+
+    /** The bar being dragged: [frac] is 0 at the bottom, 1 at the top. */
+    fun setVolume(frac: Float) {
+        player.setVolume(Math.round(frac.coerceIn(0f, 1f) * volumeMax))
+        showVolume()
+    }
+
+    /** Brings the bar up (or keeps it up) and reads the level back from the system. */
+    fun showVolume(keep: Boolean = false) {
+        volume = player.volume
+        volumeShown = true
+        volumeJob?.cancel()
+        if (keep) return
+        volumeJob = scope.launch { delay(1500); volumeShown = false }
+    }
 
     // ---------------------------------------------------------------- input
 
@@ -287,6 +347,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     }
 
     fun release() {
+        runCatching { appContext.contentResolver.unregisterContentObserver(volumeWatch) }
         player.release()
     }
 
