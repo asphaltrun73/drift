@@ -1,11 +1,13 @@
 package app.drift.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -39,11 +41,18 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -54,11 +63,11 @@ import app.drift.Key
 import app.drift.data.Album
 import app.drift.data.LibraryBuilder
 import app.drift.duration
-import app.drift.longFormat
 import app.drift.hold.Hold
+import app.drift.longFormat
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /*
  * Now Playing, as the mockup draws it (docs/mockup/drift.html, `.npv`): the album and the ones
@@ -70,7 +79,7 @@ import kotlin.math.abs
 /** Everything sits 12 u lower than the mockup, which left room for a status bar Drift no longer draws. */
 private const val DROP = 12f
 private const val BACKDROP_H = 300f
-private const val ART = 216f
+private const val ART = 150f
 
 // ------------------------------------------------------------------------------------ related
 
@@ -165,23 +174,12 @@ fun NpBackdrop(app: AppState) {
 @Composable
 fun NowPlayingPage(app: AppState) {
     val t = app.player.current ?: return
-    val acc = LocalAccent.current
+    val acc = accent()
     val lib = app.library.library
     val album = lib.albumById[t.albumId]
     val uPx = with(LocalDensity.current) { 1.u.toPx() }
 
-    var ctl by remember { mutableStateOf(false) }
-    var ctlSeq by remember { mutableIntStateOf(0) }
-    // Up again on every touch of the panel; away on its own after four and a half seconds.
-    fun wake() { ctl = true; ctlSeq++ }
-    LaunchedEffect(ctl, ctlSeq) { if (ctl) { delay(4500); ctl = false } }
-
     Box(Modifier.fillMaxSize()) {
-        // Underneath everything: a tap on bare screen brings the controls up or sends them away.
-        Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) {
-            if (!Hold.refuse()) { if (ctl) ctl = false else wake() }
-        })
-
         CircleBack(70f, Color.White, Modifier.offset((-22).u, (6f + DROP).u).tap { app.back() })
 
         val loved = app.ratings.get(t) >= 4
@@ -211,48 +209,42 @@ fun NowPlayingPage(app: AppState) {
             }
         }
 
-        // The cover, and the song under it: both come in from the side when the track changes.
+        // In the open middle of the screen: the seek bar, then the transport.
+        Seek(app, Modifier.fillMaxWidth().offset(y = 256.u).padding(horizontal = 24.u))
+        Transport(app, Modifier.fillMaxWidth().offset(y = 300.u).padding(horizontal = 18.u))
+
+        // The cover and the song sit at the foot of the screen; both come in from the side when
+        // the track changes.
         key(t.id) {
             val enter = remember { Animatable(0f) }
             LaunchedEffect(Unit) { enter.animateTo(1f, tween(400, easing = Glide)) }
-            CoverSwipe(
-                app,
-                Modifier.align(Alignment.TopCenter).offset(y = (112f + DROP).u).size(ART.u)
-                    .graphicsLayer {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 20.u, end = 20.u, bottom = 26.u),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CoverSwipe(
+                    app,
+                    Modifier.size(ART.u).graphicsLayer {
                         val e = enter.value
                         translationX = (1f - e) * 60f * uPx
                         rotationZ = (1f - e) * 2f
                         alpha = e
                     },
-            ) { AlbumArt(lib, t, ART, Modifier.shadow(20.u, RoundedCornerShape(14.u)).clip(RoundedCornerShape(14.u))) }
-
-            Column(
-                Modifier.fillMaxWidth().offset(y = (344f + DROP).u).padding(horizontal = 20.u)
-                    .graphicsLayer { alpha = enter.value },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                BasicText(
-                    t.title.lowercase(), style = dq(32f, D.txt, track = -0.5f, lh = 1.15f, align = TextAlign.Center),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                BasicText(
-                    "${t.artist} · ${t.album}", Modifier.padding(top = 4.u),
-                    style = dq(13.5f, D.soft, lh = 1.3f, align = TextAlign.Center), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                ) { AlbumArt(lib, t, ART, Modifier.shadow(20.u, RoundedCornerShape(14.u)).clip(RoundedCornerShape(14.u))) }
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 14.u).graphicsLayer { alpha = enter.value },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    BasicText(
+                        t.title.lowercase(), style = dq(30f, D.txt, track = -0.5f, lh = 1.15f, align = TextAlign.Center),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    BasicText(
+                        "${t.artist} · ${t.album}", Modifier.padding(top = 4.u),
+                        style = dq(13.5f, D.soft, lh = 1.3f, align = TextAlign.Center), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-
-        UpNext(app, Modifier.fillMaxWidth().offset(y = (420f + DROP).u).padding(horizontal = 16.u), dim = ctl)
-
-        Controls(app, ctl, ::wake, Modifier.align(Alignment.BottomCenter))
-
-        val cue by animateFloatAsState(if (ctl) 0f else 1f, tween(300), label = "cue")
-        if (cue > 0f) {
-            BasicText(
-                "tap for controls",
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 14.u).graphicsLayer { alpha = cue },
-                style = dq(11.5f, D.mute),
-            )
         }
     }
 }
@@ -296,84 +288,117 @@ private fun CoverSwipe(app: AppState, modifier: Modifier, content: @Composable (
     ) { content() }
 }
 
-// ------------------------------------------------------------------------------------ up next
+// ------------------------------------------------------------------------------------ transport
 
+/**
+ * The row of controls in the open middle of the screen: thin rings, Lumia style, with shuffle and
+ * repeat on the outside, the skips next to them and the play/pause in the centre.
+ */
 @Composable
-private fun UpNext(app: AppState, modifier: Modifier, dim: Boolean) {
-    val lib = app.library.library
-    val q = app.player.queue
-    val i = app.player.index
-    val next = listOfNotNull(q.getOrNull(i + 1), q.getOrNull(i + 2), q.getOrNull(i + 3))
-    val alpha by animateFloatAsState(if (dim) 0.25f else 1f, tween(300), label = "up")
-    Column(modifier.graphicsLayer { this.alpha = alpha }) {
-        Kick("up next", Modifier.padding(bottom = 4.u))
-        if (next.isEmpty()) BasicText("End of queue", style = dq(13.5f, D.mute, lh = 1.3f))
-        next.forEachIndexed { k, n ->
-            Row(
-                Modifier.fillMaxWidth().tap { app.player.skipTo(i + 1 + k) }.padding(vertical = 6.u),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.u),
-            ) {
-                AlbumArt(lib, n, 34f, Modifier.clip(RoundedCornerShape(6.u)))
-                Column(Modifier.weight(1f)) {
-                    BasicText(n.title, style = dq(14f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    BasicText(n.artist, style = dq(11.5f, D.mute, lh = 1.25f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+private fun Transport(app: AppState, modifier: Modifier) {
+    val acc = accent()
+    val shuffle = app.prefs.shuffle
+    val repeat = app.prefs.repeat
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Ring(46f, Ico.Shuffle, if (shuffle) acc.color else D.soft, 0.82f) { app.toggleShuffle() }
+        Ring(58f, Ico.Prev, D.txt, 1f) { app.press(Key.Prev) }
+        SonyPlayPause(app, 86f)
+        Ring(58f, Ico.Next, D.txt, 1f) { app.press(Key.Next) }
+        Box(contentAlignment = Alignment.Center) {
+            Ring(46f, Ico.Repeat, if (repeat != "Off") acc.color else D.soft, 0.82f) { app.cycleRepeat() }
+            if (repeat == "One") BasicText("1", Modifier.offset(x = 11.u, y = 9.u), style = mt(9f, acc.color, 700))
         }
     }
 }
 
-// ------------------------------------------------------------------------------------ controls
-
-/** The panel that slides up from the bottom: seek, times, and the transport. */
+/** A thin outlined circle with a glyph in it. */
 @Composable
-private fun Controls(app: AppState, on: Boolean, wake: () -> Unit, modifier: Modifier) {
-    val acc = LocalAccent.current
-    val t = app.player.current ?: return
+private fun Ring(d: Float, g: Glyphs, color: Color, scale: Float, onTap: () -> Unit) {
+    Box(
+        Modifier.size(d.u).border(1.6.u, color.copy(alpha = 0.55f), CircleShape).tap(onTap),
+        contentAlignment = Alignment.Center,
+    ) { Icon(g, color, scale * d / 58f * 1.1f) }
+}
+
+/**
+ * The play/pause button with Sony's 3D turn: the triangle grows a shaded side, splits into two
+ * wedges, and the wedges' faces narrow until only the sides remain as the pause bars — drawn in
+ * Sony's own 192-unit frame, as in Alchemy. A tap also flashes a soft glow inside the ring.
+ */
+@Composable
+private fun SonyPlayPause(app: AppState, sizeU: Float) {
     val playing = app.player.isPlaying
-    val y by animateFloatAsState(if (on) 0f else 1f, tween(340, easing = Glide), label = "ctl")
-    val uPx = with(LocalDensity.current) { 1.u.toPx() }
-    Column(
-        modifier.fillMaxWidth().height(200.u)
-            .graphicsLayer { translationY = y * 200f * uPx }
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.26f to Color(0xF5000000), 1f to Color(0xF5000000)))
-            .padding(start = 20.u, end = 20.u, top = 16.u),
-    ) {
-        Seek(app, wake, Modifier.padding(top = 20.u))
-        Row(Modifier.fillMaxWidth().padding(top = 10.u), verticalAlignment = Alignment.CenterVertically) {
-            val shuffle = app.prefs.shuffle
-            val repeat = app.prefs.repeat
-            Tp(44f, Ico.Shuffle, if (shuffle) acc.color else D.soft, 0.9f) { wake(); app.toggleShuffle() }
-            Box(Modifier.weight(1f))
-            Tp(44f, Ico.Prev, D.txt, 1f) { wake(); app.press(Key.Prev) }
-            Box(Modifier.weight(1f))
-            Box(
-                Modifier.size(64.u).clip(CircleShape).background(acc.color).tap { wake(); app.press(Key.PlayPause) },
-                contentAlignment = Alignment.Center,
-            ) { Icon(if (playing) Ico.Pause else Ico.Play, acc.ink, 1.2f, Modifier.offset(x = if (playing) 0.u else 2.u)) }
-            Box(Modifier.weight(1f))
-            Tp(44f, Ico.Next, D.txt, 1f) { wake(); app.press(Key.Next) }
-            Box(Modifier.weight(1f))
-            Box(contentAlignment = Alignment.Center) {
-                Tp(44f, Ico.Repeat, if (repeat != "Off") acc.color else D.soft, 0.9f) { wake(); app.cycleRepeat() }
-                if (repeat == "One") {
-                    BasicText("1", Modifier.offset(x = 13.u, y = 7.u), style = mt(9f, acc.color, 700))
-                }
-            }
+    val turn = remember { Animatable(if (playing) 1f else 0f) }
+    val glow = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val ringPx = with(LocalDensity.current) { 1.6.u.toPx() }
+    LaunchedEffect(playing) {
+        val to = if (playing) 1f else 0f
+        turn.animateTo(to, tween((320 * abs(to - turn.value)).toInt().coerceAtLeast(1), easing = LinearEasing))
+    }
+    Canvas(
+        Modifier.size(sizeU.u).clip(CircleShape).clickable(interactionSource = null, indication = null) {
+            if (Hold.refuse()) return@clickable
+            app.press(Key.PlayPause)
+            scope.launch { glow.snapTo(0f); glow.animateTo(1f, tween(620, easing = CubicBezierEasing(0.2f, 0.7f, 0.3f, 1f))) }
         }
-        BasicText(app.longFormat(t), Modifier.align(Alignment.CenterHorizontally).padding(top = 10.u), style = mt(11f, D.mute, 600, track = 1.3f), maxLines = 1)
+    ) {
+        val g = glow.value
+        if (g > 0f && g < 1f) drawGlow(g)
+        drawCircle(D.txt, size.minDimension / 2f - ringPx / 2f, style = Stroke(ringPx))
+        drawSonyPlayPause(turn.value, D.txt)
     }
 }
 
-@Composable
-private fun Tp(d: Float, g: Glyphs, color: Color, scale: Float, onTap: () -> Unit) {
-    Box(Modifier.size(d.u).clip(CircleShape).tap(onTap), contentAlignment = Alignment.Center) { Icon(g, color, scale) }
+/** The pressed glow: grows from a quarter size and fades. */
+private fun DrawScope.drawGlow(p: Float) {
+    val (op, sc) = when {
+        p < 0.18f -> (p / 0.18f) to (0.25f + 0.65f * (p / 0.18f))
+        p < 0.42f -> 1f to (0.9f + 0.1f * ((p - 0.18f) / 0.24f))
+        else -> (1f - (p - 0.42f) / 0.58f) to 1f
+    }
+    val r = size.minDimension / 2f * sc
+    drawCircle(
+        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.12f)), center, r),
+        r, alpha = op,
+    )
 }
+
+private fun clamp01(x: Float) = x.coerceIn(0f, 1f)
+private fun sm(x: Float): Float { val c = clamp01(x); return c * c * (3f - 2f * c) }
+
+private fun DrawScope.drawSonyPlayPause(t: Float, fg: Color) {
+    val k = size.minDimension / 192f
+    val e1 = clamp01(t / 0.32f)
+    val p1 = 1f - (1f - e1) * (1f - e1)
+    val p2 = sm((t - 0.22f) / 0.3f)
+    val p3 = sm((t - 0.5f) / 0.5f)
+    val rw = 12f * p1 + 10f * p3
+    val tw = (75f - 12f * p1 - 24f * p2) * (1f - p3)
+    val top = 63f; val bot = 129f; val mid = 96f
+    val apexA = 138f - 28f * p2 - 22f * p3
+    val apexB = 138f - 12f * p3
+    val side = lerp(Color(0xFFC9C9C9), fg, p3)
+    val face = lerp(fg, Color(0xFFDEDEDE), 0.2f + 0.5f * p2)
+    scale(k, k, Offset.Zero) {
+        fun prism(x: Float) {
+            if (rw > 0.5f) drawRect(side, Offset(x, top), Size(rw, bot - top))
+            if (tw > 0.5f) {
+                val p = Path().apply { moveTo(x + rw, top); lineTo(x + rw + tw, mid); lineTo(x + rw, bot); close() }
+                drawPath(p, face)
+            }
+            if (rw > 1f && tw > 1f) drawLine(Color.Black.copy(alpha = 0.18f), Offset(x + rw, top), Offset(x + rw, bot), 1.4f)
+        }
+        if (p2 > 0f) prism(apexB - rw - tw)
+        prism(apexA - rw - tw)
+    }
+}
+
+// ------------------------------------------------------------------------------------ seek
 
 /** The bar: touch anywhere on it to seek, and the times underneath it. */
 @Composable
-private fun Seek(app: AppState, wake: () -> Unit, modifier: Modifier = Modifier) {
+private fun Seek(app: AppState, modifier: Modifier = Modifier) {
     val t = app.player.current ?: return
     val playing = app.player.isPlaying
     var seq by remember { mutableIntStateOf(0) }
@@ -397,7 +422,6 @@ private fun Seek(app: AppState, wake: () -> Unit, modifier: Modifier = Modifier)
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (Hold.refuse()) return@awaitEachGesture
                         down.consume()
-                        wake()
                         dragFrac = (down.position.x / size.width).coerceIn(0f, 1f)
                         while (true) {
                             val ev = awaitPointerEvent()
@@ -409,7 +433,6 @@ private fun Seek(app: AppState, wake: () -> Unit, modifier: Modifier = Modifier)
                         dragFrac?.let { app.player.seekTo((it * dur).toLong()) }
                         dragFrac = null
                         seq++
-                        wake()
                     }
                 },
             contentAlignment = Alignment.CenterStart,
@@ -417,14 +440,16 @@ private fun Seek(app: AppState, wake: () -> Unit, modifier: Modifier = Modifier)
             Canvas(Modifier.fillMaxWidth().height(14.u)) {
                 val h = 4f * uPx
                 val y = (size.height - h) / 2f
-                drawRoundRect(Color(0xFF2A2A2A), androidx.compose.ui.geometry.Offset(0f, y), Size(size.width, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
+                drawRoundRect(Color(0xFF2A2A2A), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
                 val w = size.width * frac
-                drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(0f, y), Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
-                drawCircle(Color.White, 7f * uPx, androidx.compose.ui.geometry.Offset(w, size.height / 2f))
+                drawRoundRect(Color.White, Offset(0f, y), Size(w, h), CornerRadius(h / 2))
+                drawCircle(Color.White, 7f * uPx, Offset(w, size.height / 2f))
             }
         }
         Row(Modifier.fillMaxWidth()) {
             BasicText(duration(shown), style = mt(11.5f, D.mute).copy(fontFeatureSettings = "tnum"))
+            Box(Modifier.weight(1f))
+            BasicText(app.longFormat(t), style = mt(11f, D.mute, 600, track = 1.2f), maxLines = 1)
             Box(Modifier.weight(1f))
             BasicText("-" + duration((dur - shown).coerceAtLeast(0)), style = mt(11.5f, D.mute).copy(fontFeatureSettings = "tnum"))
         }

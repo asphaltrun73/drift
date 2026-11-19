@@ -86,7 +86,7 @@ private fun Actions(content: @Composable () -> Unit) {
 @Composable
 fun ArtistPage(app: AppState, sc: ArtistScreen) {
     val a = sc.artist
-    val acc = LocalAccent.current
+    val acc = accent()
     val lib = app.library.library
     Column(Modifier.fillMaxSize().rubber().verticalScroll(sc.scroll).padding(bottom = 80.u)) {
         Hero(app, a.albums.first().cover, "artist") {
@@ -123,7 +123,7 @@ fun ArtistPage(app: AppState, sc: ArtistScreen) {
 
 @Composable
 fun AlbumPage(app: AppState, sc: AlbumScreen) {
-    val acc = LocalAccent.current
+    val acc = accent()
     val al = sc.album
     val lib = app.library.library
     val cur = app.player.current
@@ -212,7 +212,7 @@ fun EntriesPage(app: AppState, sc: EntriesScreen) {
 /** Any other list (drill-downs, queue, device settings) in Drift's rows. */
 @Composable
 fun ListPage(app: AppState, sc: ListScreen) {
-    val acc = LocalAccent.current
+    val acc = accent()
     val items = sc.items
     val lib = app.library.library
     Box(Modifier.fillMaxSize().rubber()) {
@@ -239,7 +239,7 @@ fun ListPage(app: AppState, sc: ListScreen) {
 
 @Composable
 fun SettingsPage(app: AppState, sc: SettingsScreen) {
-    val acc = LocalAccent.current
+    val acc = accent()
     Box(Modifier.fillMaxSize().rubber()) {
         MegaHead("settings") { sc.scroll.value.toFloat() }
         Column(Modifier.fillMaxSize().verticalScroll(sc.scroll).padding(bottom = 80.u)) {
@@ -248,10 +248,13 @@ fun SettingsPage(app: AppState, sc: SettingsScreen) {
                 SetRow("Accent", acc.name, null, null)
                 Row(Modifier.padding(top = 4.u, bottom = 12.u), horizontalArrangement = Arrangement.spacedBy(8.u)) {
                     for (a in Accents.all) {
+                        val swatch = if (a.key == Accents.MULTI)
+                            Brush.sweepGradient(Accents.pastels.map { it.color } + Accents.pastels[0].color)
+                        else androidx.compose.ui.graphics.SolidColor(a.color)
                         Box(
                             Modifier.size(28.u)
                                 .then(if (a.key == acc.key) Modifier.border(2.u, Color.White, CircleShape).padding(4.u) else Modifier.padding(0.u))
-                                .clip(CircleShape).background(a.color).tap { app.setAccent(a.key) }
+                                .clip(CircleShape).background(swatch).tap { app.setAccent(a.key) }
                         )
                     }
                 }
@@ -285,7 +288,7 @@ private fun SetRow(label: String, sub: String?, toggle: Boolean?, onTap: (() -> 
 
 @Composable
 fun SearchPage(app: AppState, sc: SearchScreen) {
-    val acc = LocalAccent.current
+    val acc = accent()
     val q = sc.query
     val lib = app.library.library
     val entries = remember(q, lib) { app.searchEntries(q) }

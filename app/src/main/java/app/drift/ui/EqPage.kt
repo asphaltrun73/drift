@@ -82,7 +82,7 @@ fun EqPage(app: AppState, sc: EqScreen) {
         if (eq.parametric) {
             BasicText(
                 "band ${sc.band + 1} · ${hz(eq.bandFreq(sc.band))}", Modifier.padding(start = 22.u, top = 10.u),
-                style = dq(14f, LocalAccent.current.color, lh = 1.2f),
+                style = dq(14f, accent().color, lh = 1.2f),
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.u, vertical = 6.u), horizontalArrangement = Arrangement.SpaceEvenly) {
                 for (k in bandKnobs(app, sc.band)) Knob(k)
@@ -100,7 +100,7 @@ fun EqPage(app: AppState, sc: EqScreen) {
 /** Presets as light words in a sideways row; the current one is in the accent. */
 @Composable
 private fun Presets(app: AppState) {
-    val acc = LocalAccent.current
+    val acc = accent()
     val names = remember { Eq.PRESETS.keys.toList() + Eq.CUSTOM }
     val state = rememberLazyListState(names.indexOf(app.eq.preset).coerceAtLeast(0))
     // Editing a built-in makes Custom 1 current: bring it into view if it's off screen.
@@ -156,7 +156,7 @@ private class GraphGeo(val u: Float) {
 
 @Composable
 private fun Graph(app: AppState, sel: Int, onSelect: (Int) -> Unit) {
-    val accent = LocalAccent.current
+    val accent = accent()
     val eq = app.eq
     val uPx = LocalK.current * LocalDensity.current.density
     val measurer = rememberTextMeasurer()
@@ -263,7 +263,7 @@ private fun bandKnobs(app: AppState, b: Int): List<KnobSpec> {
 /** A flat knob: a 270° track with the value in the accent and a pointer. Drag up or down; double-tap resets. */
 @Composable
 private fun Knob(k: KnobSpec) {
-    val accent = LocalAccent.current
+    val accent = accent()
     val uPx = LocalK.current * LocalDensity.current.density
     val spec = androidx.compose.runtime.rememberUpdatedState(k)
     val lastTap = remember { mutableLongStateOf(0L) }

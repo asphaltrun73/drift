@@ -195,7 +195,7 @@ internal fun EntryGrid(
 
 @Composable
 internal fun EntryCell(app: AppState, e: Entry, onLetter: () -> Unit) {
-    val acc = LocalAccent.current
+    val acc = accent()
     val lib = app.library.library
     when (e) {
         is Entry.Letter -> BasicText(
@@ -231,7 +231,7 @@ internal fun AlbumArtFill(lib: app.drift.data.Library, t: app.drift.data.Track, 
 /** While the list scrolls, the letter at the top shows big in the accent, then fades. */
 @Composable
 private fun LetterBadge(entries: List<Entry>, grid: LazyGridState, modifier: Modifier) {
-    val acc = LocalAccent.current
+    val acc = accent()
     val letter by remember(entries) {
         derivedStateOf {
             val first = grid.firstVisibleItemIndex

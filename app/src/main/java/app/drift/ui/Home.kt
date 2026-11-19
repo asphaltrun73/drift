@@ -130,7 +130,7 @@ fun HomePage(app: AppState, home: HomeScreen) {
 
 @Composable
 private fun MenuSide(app: AppState, home: HomeScreen) {
-    val acc = LocalAccent.current
+    val acc = accent()
     val lib = app.library.library
     Box(Modifier.requiredWidth(360.u).fillMaxHeight()) {
         ArtWall(app, Modifier.offset(y = 22.u))
@@ -173,7 +173,7 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
 
 // ------------------------------------------------------------------------------------ art wall
 
-private const val WALL_COLS = 3
+private const val WALL_COLS = 4
 private const val WALL_ROWS = 9
 private const val CELL = 46f
 private val TurnEase = CubicBezierEasing(0.45f, 0.05f, 0.2f, 1f)
@@ -251,9 +251,12 @@ private fun ArtWall(app: AppState, modifier: Modifier) {
                 drawContent()
                 // The dimming layer over the covers, darker towards the right.
                 drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.45f to Color.Black.copy(alpha = 0.65f), 1f to Color.Black.copy(alpha = 0.76f)))
-                // Shaded off to the right…
+                // Shaded off across the last column alone: the first three stay whole.
                 drawRect(
-                    Brush.horizontalGradient(0f to Color.Black, 0.34f to Color.Black.copy(alpha = 0.8f), 0.66f to Color.Black.copy(alpha = 0.3f), 0.97f to Color.Transparent),
+                    Brush.horizontalGradient(
+                        0f to Color.Black, 0.75f to Color.Black, 0.83f to Color.Black.copy(alpha = 0.72f),
+                        0.92f to Color.Black.copy(alpha = 0.26f), 1f to Color.Transparent,
+                    ),
                     blendMode = BlendMode.DstIn,
                 )
                 // …and, by the same 138 u, up from the bottom of the last row.
@@ -336,7 +339,7 @@ private fun ShelfTitle(s: String, small: String?) {
 
 @Composable
 private fun ShelfRow(lib: Library, items: List<ShelfItem>, shuffle: (() -> Unit)? = null) {
-    val acc = LocalAccent.current
+    val acc = accent()
     LazyRow(
         Modifier.fillMaxWidth().padding(bottom = 20.u),
         contentPadding = PaddingValues(end = 16.u),

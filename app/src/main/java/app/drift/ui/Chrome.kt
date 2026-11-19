@@ -72,7 +72,7 @@ val Glide = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
  */
 @Composable
 fun Mega(text: String, modifier: Modifier = Modifier) {
-    val acc = LocalAccent.current.color
+    val acc = accent().color
     val tail = remember(text, acc) {
         val n = (text.length / 2.5f).toInt().coerceIn(1, 3).coerceAtMost(text.length - 1)
         buildAnnotatedString {
@@ -225,7 +225,7 @@ object Line {
 /** A rounded action button (`.actions button`): grey, or the accent for the main one. */
 @Composable
 fun Pill(label: String, icon: Glyphs?, primary: Boolean, iconScale: Float = 0.62f, onTap: () -> Unit) {
-    val acc = LocalAccent.current
+    val acc = accent()
     val fg = if (primary) acc.ink else D.txt
     Row(
         Modifier.height(36.u).clip(RoundedCornerShape(18.u)).background(if (primary) acc.color else D.ink2)
@@ -241,7 +241,7 @@ fun Pill(label: String, icon: Glyphs?, primary: Boolean, iconScale: Float = 0.62
 /** The on/off switch (`.sw`): a rounded track, grey or accent, with a white knob. */
 @Composable
 fun Sw(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val acc = LocalAccent.current
+    val acc = accent()
     val x by animateFloatAsState(if (on) 1f else 0f, tween(200, easing = Glide), label = "sw")
     Box(
         modifier.size(42.u, 24.u).clip(RoundedCornerShape(12.u))

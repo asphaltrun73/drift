@@ -3,6 +3,7 @@ package app.drift.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -177,7 +178,7 @@ data class Accent(val key: String, val name: String, val color: Color, val ink: 
 
 object Accents {
     /** Drift's accents (the mockup's swatches): five pastels with dark text on them, then three deep ones. */
-    val all = listOf(
+    val solid = listOf(
         Accent("amber", "amber", hex(0xFFB547), hex(0x1B1204)),
         Accent("sky", "sky", hex(0x7CC4FF), hex(0x06131F)),
         Accent("coral", "coral", hex(0xFF7A8A), hex(0x22070B)),
@@ -187,8 +188,24 @@ object Accents {
         Accent("violet", "violet", hex(0x7A3DF0), Color.White),
         Accent("red", "red", hex(0xE5252B), Color.White),
     )
-    val pastels = all.take(5)
+    val pastels = solid.take(5)
+
+    /** Not a colour of its own: with this set, every accented thing picks its own pastel. */
+    const val MULTI = "multi"
+    private val multi = Accent(MULTI, "multi", pastels[0].color, pastels[0].ink)
+
+    val all = solid + multi
     fun byKey(k: String) = all.firstOrNull { it.key == k } ?: all[0]
+}
+
+/**
+ * The accent to paint with here. One colour for everything, except in "multi", where each thing
+ * that asks keeps a pastel of its own for as long as it is on screen.
+ */
+@Composable
+fun accent(): Accent {
+    val a = LocalAccent.current
+    return if (a.key == Accents.MULTI) remember { Accents.pastels.random() } else a
 }
 
 /** Drift's screen colours (the mockup's `.screen` variables): pitch black, one text white, one grey. */

@@ -227,7 +227,7 @@ private fun PageContent(app: AppState, s: Screen) {
 private fun Toast(msg: String?, modifier: Modifier) {
     var shown by remember { mutableStateOf("") }
     if (msg != null) shown = msg
-    val acc = LocalAccent.current
+    val acc = accent()
     AnimatedVisibility(msg != null, modifier, enter = fadeIn(tween(160)), exit = fadeOut(tween(200))) {
         BasicText(
             shown,
