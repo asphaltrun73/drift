@@ -35,6 +35,8 @@ sealed interface Entry {
     class Line(
         val title: String, val sub: String?, val accent: Boolean = false,
         val art: Track? = null, val right: String? = null, val name: Boolean = false,
+        /** The format and quality tag on the right (songs only). */
+        val spec: String? = null,
         /** A long press: a song's context menu. */
         val onLong: (() -> Unit)? = null,
         val action: (() -> Unit)?,
@@ -71,7 +73,7 @@ fun AppState.pivotEntries(p: Pivot): List<Entry> {
             Entry.Line(a.name, plural(a.albums.size, "album") + " · " + plural(a.songs.size, "song"), name = true) { openArtist(a) }
         }
         Pivot.Songs -> grouped(lib.songs, { it.title }) { t, i ->
-            Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs), onLong = { songSheet(t) }) { play(lib.songs, i) }
+            Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs), spec = spec(t), onLong = { songSheet(t) }) { play(lib.songs, i) }
         }
         Pivot.Genres -> lib.genres.map { g -> Entry.Line(g.name, plural(g.songs.size, "song"), art = g.songs.firstOrNull()) { openList(genreMenu(g)) } }
         Pivot.Playlists -> playlistEntries(lib)
@@ -142,7 +144,7 @@ fun AppState.searchEntries(q: String): List<Entry> {
     if (songs.isNotEmpty()) {
         out += Entry.Header("songs")
         songs.forEachIndexed { i, t ->
-            out += Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs), onLong = { songSheet(t) }) { play(songs, i) }
+            out += Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs), spec = spec(t), onLong = { songSheet(t) }) { play(songs, i) }
         }
     }
     if (out.isEmpty()) out += Entry.Line("Nothing found", "Try part of a name", action = null)
@@ -172,7 +174,12 @@ internal fun AppState.folderMenu(f: Folder): ListScreen = ListScreen(f.name) {
             add(Item(d.name, plural(d.count, "song"), chevron = true, art = art, glyph = Glyph.Folder) { openList(folderMenu(d)) })
         }
         f.files.forEachIndexed { i, t ->
-            add(Item(t.fileName.substringBeforeLast('.'), duration(t.durationMs), glyph = Glyph.Note, onLong = { songSheet(t) }) { play(f.files, i) })
+            add(
+                Item(
+                    t.fileName.substringBeforeLast('.'), duration(t.durationMs),
+                    glyph = Glyph.Note, spec = spec(t), onLong = { songSheet(t) },
+                ) { play(f.files, i) }
+            )
         }
         if (isEmpty()) add(Item("empty folder", info = true))
     }
@@ -182,10 +189,16 @@ internal fun AppState.songList(title: String, songs: List<Track>, showTime: Bool
     songs.mapIndexed { i, t ->
         Item(
             t.title, if (showTime) t.artist + " · " + duration(t.durationMs) else t.artist,
-            glyph = Glyph.Note, onLong = { songSheet(t) },
+            glyph = Glyph.Note, spec = spec(t), onLong = { songSheet(t) },
         ) { play(songs, i) }
     }
 }
+
+/**
+ * The short tag a row carries on the right: "FLAC 24/96", "MP3 320", "ALAC", "DSD". The sample rate
+ * and depth are only known for FLAC, which is read from the file headers in the background.
+ */
+fun AppState.spec(t: Track): String = app.drift.data.formatLabel(t, library.streamInfo[t.id])
 
 /** "FLAC · 96 kHz / 24-bit" for a song (falls back to the short label when the header wasn't read). */
 fun AppState.longFormat(t: Track): String {

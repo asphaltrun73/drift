@@ -352,6 +352,25 @@ fun Sw(on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     }
 }
 
+private val LOSSLESS = listOf("FLAC", "WAV", "DSD", "ALAC", "AIFF", "APE")
+
+/**
+ * A song's format and quality, on the right of its row: the accent for anything lossless, the same
+ * accent half-lit for a compressed file, so the good copies stand out without the list turning
+ * into a table.
+ */
+@Composable
+fun Spec(label: String, modifier: Modifier = Modifier) {
+    val acc = accent().color
+    val lossless = LOSSLESS.any { label.startsWith(it) }
+    BasicText(
+        label, modifier,
+        style = mt(10.5f, if (lossless) acc else acc.copy(alpha = 0.66f), 700, track = 0.5f)
+            .copy(fontFeatureSettings = "tnum"),
+        maxLines = 1,
+    )
+}
+
 /** The small grey caps label (`.kick`). */
 @Composable
 fun Kick(s: String, modifier: Modifier = Modifier, color: Color = D.mute) {
@@ -362,7 +381,8 @@ fun Kick(s: String, modifier: Modifier = Modifier, color: Color = D.mute) {
 @Composable
 fun RowLine(
     title: AnnotatedString, sub: String?, art: app.drift.data.Track?, lib: app.drift.data.Library,
-    right: String? = null, titleColor: Color = D.txt, trailing: (@Composable () -> Unit)? = null,
+    right: String? = null, spec: String? = null, titleColor: Color = D.txt,
+    trailing: (@Composable () -> Unit)? = null,
     onLong: (() -> Unit)? = null, onTap: (() -> Unit)?,
 ) {
     Row(
@@ -375,7 +395,17 @@ fun RowLine(
             BasicText(title, style = dq(22f, titleColor, track = -0.3f, lh = 1.15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sub != null) BasicText(sub, style = dq(13f, D.mute, lh = 1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (right != null) BasicText(right, style = mt(12.5f, D.mute).copy(fontFeatureSettings = "tnum"))
+        if (spec != null || right != null) {
+            Column(horizontalAlignment = Alignment.End) {
+                if (spec != null) Spec(spec)
+                if (right != null) {
+                    BasicText(
+                        right, Modifier.padding(top = if (spec != null) 3.u else 0.u),
+                        style = mt(12.5f, D.mute).copy(fontFeatureSettings = "tnum"), maxLines = 1,
+                    )
+                }
+            }
+        }
         trailing?.invoke()
     }
 }

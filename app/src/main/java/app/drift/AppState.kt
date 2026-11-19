@@ -319,7 +319,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     fun openQueue() = fromNowPlaying(ListScreen("Queue", startAt = player.index) {
         val q = player.queue
         val at = player.index
-        q.mapIndexed { i, t -> Item(t.title, check = i == at, art = t) { player.skipTo(i) } }
+        q.mapIndexed { i, t -> Item(t.title, duration(t.durationMs), check = i == at, art = t, spec = spec(t)) { player.skipTo(i) } }
     })
 
     fun goToAlbum() {

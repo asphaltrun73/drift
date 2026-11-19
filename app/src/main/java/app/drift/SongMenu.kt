@@ -94,7 +94,7 @@ fun AppState.userListEntries(name: String): List<Entry> {
     )
     return songs.mapIndexed { i, t ->
         Entry.Line(
-            t.title, t.artist, art = t, right = duration(t.durationMs),
+            t.title, t.artist, art = t, right = duration(t.durationMs), spec = spec(t),
             onLong = { songSheet(t, inList = name) },
         ) { play(songs, i) }
     }

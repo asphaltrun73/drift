@@ -240,7 +240,8 @@ fun formatLabel(t: Track, info: StreamInfo?): String {
     return when {
         t.isFlac -> if (info != null) "FLAC ${info.bits}/${khz(info.sampleRate)}" else "FLAC"
         t.mime == "audio/mpeg" || t.ext == "mp3" -> if (t.bitrate > 0) "MP3 ${(t.bitrate + 500) / 1000}" else "MP3"
-        t.mime == "audio/mp4" || t.ext == "m4a" -> if (t.bitrate >= 500_000) "ALAC" else "AAC"
+        t.mime == "audio/mp4" || t.ext == "m4a" ->
+            if (t.bitrate >= 500_000) "ALAC" else if (t.bitrate > 0) "AAC ${(t.bitrate + 500) / 1000}" else "AAC"
         t.ext == "wav" -> "WAV"
         t.ext == "dsf" || t.ext == "dff" -> "DSD"
         else -> t.ext.uppercase()

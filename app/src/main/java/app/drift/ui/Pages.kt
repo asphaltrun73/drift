@@ -56,6 +56,7 @@ import app.drift.nav.SearchScreen
 import app.drift.nav.SettingsScreen
 import app.drift.searchEntries
 import app.drift.songSheet
+import app.drift.spec
 
 /* Artist, album, list, settings and search pages. */
 
@@ -175,7 +176,13 @@ fun AlbumPage(app: AppState, sc: AlbumScreen) {
                 val n = if (t.number > 0) (if (multiDisc) "${t.disc}-${t.number}" else "${t.number}") else "${i + 1}"
                 BasicText(n, Modifier.width(if (multiDisc) 34.u else 26.u), style = mt(13f, if (playing) acc.color else D.mute).copy(fontFeatureSettings = "tnum"))
                 BasicText(t.title, Modifier.weight(1f), style = dq(21f, c, track = -0.3f, lh = 1.15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicText(duration(t.durationMs), style = mt(12f, D.mute).copy(fontFeatureSettings = "tnum"))
+                Column(horizontalAlignment = Alignment.End) {
+                    Spec(app.spec(t))
+                    BasicText(
+                        duration(t.durationMs), Modifier.padding(top = 3.u),
+                        style = mt(12f, D.mute).copy(fontFeatureSettings = "tnum"), maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -228,7 +235,7 @@ fun ListPage(app: AppState, sc: ListScreen) {
                 val it = items[k]
                 val color = if (it.check || it.glyph == Glyph.Play) acc.color else D.txt
                 RowLine(
-                    AnnotatedString(it.label), it.right, it.art, lib,
+                    AnnotatedString(it.label), it.right, it.art, lib, it.spec,
                     titleColor = color,
                     trailing = if (it.toggle != null) ({ Sw(it.toggle) { app.tapRow(sc, k) } }) else null,
                     onLong = it.onLong,

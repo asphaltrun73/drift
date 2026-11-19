@@ -24,6 +24,8 @@ data class Item(
     val info: Boolean = false,
     val art: Track? = null,           // album art thumbnail (the track's album)
     val glyph: Glyph? = null,
+    /** The format and quality tag on the right (songs only). */
+    val spec: String? = null,
     /** An on/off setting: drawn as a switch (the row toggles it). */
     val toggle: Boolean? = null,
     /** A long press: a song's context menu. */
