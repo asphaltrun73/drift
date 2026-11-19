@@ -72,6 +72,13 @@ import kotlin.random.Random
 
 private const val SHELF_W = 320f
 
+/** The home words: six of them now, so a touch smaller than the mockup's five. */
+private const val WORD_SIZE = 48f
+private const val WORD_GAP = 20f
+
+/** One word of the home menu. [lit] keeps it in the accent whatever its state. */
+private class Word(val text: String, val count: String?, val lit: Boolean = false, val go: () -> Unit)
+
 @Composable
 fun HomePage(app: AppState, home: HomeScreen) {
     val uPx = with(LocalDensity.current) { 1.u.toPx() }
@@ -140,23 +147,31 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
         // "DRIFT" used to take, so the words stay where they were.
         Column(Modifier.padding(top = 58.u)) {
             val words = listOf(
-                Triple("music", lib.tracks.size.takeIf { it > 0 }?.toString()) { app.openPivot(Pivot.Albums) },
-                Triple("playlists", app.playlists(lib).size.takeIf { it > 0 }?.toString()) {
+                Word("music", lib.tracks.size.takeIf { it > 0 }?.toString()) { app.openPivot(Pivot.Albums) },
+                // Cover flow always carries the accent: it is the one way in that shows the music
+                // itself rather than a list of it.
+                Word("cover flow", null, lit = true) { app.openCover() },
+                Word("playlists", app.playlists(lib).size.takeIf { it > 0 }?.toString()) {
                     app.openEntries(EntriesScreen("playlists") { app.playlistEntries() })
                 },
-                Triple("folders", null) { app.openEntries(EntriesScreen("folders") { app.folderEntries() }) },
-                Triple("my list", app.lists.size(UserLists.MY_LIST).takeIf { it > 0 }?.toString()) {
+                Word("folders", null) { app.openEntries(EntriesScreen("folders") { app.folderEntries() }) },
+                Word("my list", app.lists.size(UserLists.MY_LIST).takeIf { it > 0 }?.toString()) {
                     app.openUserList(UserLists.MY_LIST)
                 },
-                Triple("settings", null) { app.openSettings() },
+                Word("settings", null) { app.openSettings() },
             )
-            words.forEach { (w, n, go) ->
-                Row(Modifier.padding(bottom = 22.u)) {
+            for (word in words) {
+                Row(Modifier.padding(bottom = WORD_GAP.u)) {
                     // The 64 u margin the words hang off.
                     Box(Modifier.width(64.u))
-                    Row(Modifier.tap(go)) {
-                        BasicText(w, style = dq(52f, D.txt, track = -1.56f, lh = 1f), maxLines = 1, softWrap = false)
-                        if (n != null) BasicText(n, Modifier.padding(start = 6.u), style = dq(20f, acc.color, lh = 1f))
+                    Row(Modifier.tap(word.go)) {
+                        BasicText(
+                            word.text, style = dq(WORD_SIZE, if (word.lit) acc.color else D.txt, track = -0.03f * WORD_SIZE, lh = 1f),
+                            maxLines = 1, softWrap = false,
+                        )
+                        if (word.count != null) {
+                            BasicText(word.count, Modifier.padding(start = 6.u), style = dq(20f, acc.color, lh = 1f))
+                        }
                     }
                 }
             }

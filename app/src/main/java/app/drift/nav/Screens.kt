@@ -118,6 +118,11 @@ class PivotScreen(start: Pivot) : Screen("music") {
     fun go(p: Pivot, dir: Int) { if (p == item) return; shift = dir; shiftSeq++; item = p }
 }
 
+/** Cover flow: the albums in a row, turned away from the front. [pos] is the album in front, fractional. */
+class CoverScreen : Screen("cover flow") {
+    var pos by androidx.compose.runtime.mutableFloatStateOf(0f)
+}
+
 class ArtistScreen(val artist: app.drift.data.Artist) : Screen(artist.name) { val scroll = androidx.compose.foundation.ScrollState(0) }
 
 class AlbumScreen(val album: app.drift.data.Album) : Screen(album.title) { val scroll = LazyListState() }

@@ -211,6 +211,7 @@ private fun PageContent(app: AppState, s: Screen) {
     when (s) {
         is HomeScreen -> HomePage(app, s)
         is PivotScreen -> PivotPage(app, s)
+        is app.drift.nav.CoverScreen -> CoverPage(app, s)
         is ArtistScreen -> ArtistPage(app, s)
         is AlbumScreen -> AlbumPage(app, s)
         is SearchScreen -> SearchPage(app, s)

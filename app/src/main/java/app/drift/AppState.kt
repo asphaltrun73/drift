@@ -173,6 +173,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     }
 
     fun openPivot(p: Pivot) = open(PivotScreen(p))
+    fun openCover() = open(app.drift.nav.CoverScreen())
     fun openArtist(a: app.drift.data.Artist) = open(ArtistScreen(a))
     fun openAlbum(al: app.drift.data.Album) = open(AlbumScreen(al))
     fun openSearch() = open(SearchScreen())
