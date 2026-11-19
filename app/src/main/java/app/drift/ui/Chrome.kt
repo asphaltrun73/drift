@@ -1,11 +1,14 @@
 package app.drift.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -33,11 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -52,6 +59,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Velocity
 import app.drift.AppState
 import app.drift.Key
+import app.drift.hold.Hold
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -197,6 +205,97 @@ fun CirclePlay(playing: Boolean, sizeU: Float, color: Color, modifier: Modifier 
             drawPath(p, color)
             drawPath(p, color, style = Stroke(w * 0.5f, join = StrokeJoin.Round))
         }
+    }
+}
+
+/**
+ * Drift's button: a thin outlined circle with a glyph centred in it. Every circled control uses it
+ * — the transport row, the way back, the heart — so they are all the same weight.
+ */
+@Composable
+fun Ring(d: Float, g: Glyphs, color: Color, modifier: Modifier = Modifier, scale: Float = 1f, onTap: () -> Unit) {
+    Box(
+        modifier.size(d.u).border(1.6.u, color.copy(alpha = 0.55f), CircleShape).tap(onTap),
+        contentAlignment = Alignment.Center,
+    ) { Icon(g, color, scale * d / 58f * 1.1f) }
+}
+
+/**
+ * The play/pause button with Sony's 3D turn: the triangle grows a shaded side, splits into two
+ * wedges, and the wedges' faces narrow until only the sides remain as the pause bars — drawn in
+ * Sony's own 192-unit frame, as in Alchemy. A tap flashes a soft glow inside the ring.
+ *
+ * The same button on Now Playing and on home, so the two read as one control; [onTap] is what
+ * changes (play/pause there, open Now Playing here).
+ */
+@Composable
+fun SonyPlay(app: AppState, sizeU: Float, color: Color = D.txt, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null) {
+    val playing = app.player.isPlaying
+    val turn = remember { Animatable(if (playing) 1f else 0f) }
+    val glow = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val ringPx = with(LocalDensity.current) { 1.6.u.toPx() }
+    LaunchedEffect(playing) {
+        val to = if (playing) 1f else 0f
+        turn.animateTo(to, tween((320 * abs(to - turn.value)).toInt().coerceAtLeast(1), easing = LinearEasing))
+    }
+    Canvas(
+        modifier.size(sizeU.u).clip(CircleShape).clickable(interactionSource = null, indication = null) {
+            if (Hold.refuse()) return@clickable
+            if (onTap != null) onTap() else app.press(Key.PlayPause)
+            scope.launch { glow.snapTo(0f); glow.animateTo(1f, tween(620, easing = GlowEase)) }
+        }
+    ) {
+        val g = glow.value
+        if (g > 0f && g < 1f) drawGlow(g, color)
+        drawCircle(color, size.minDimension / 2f - ringPx / 2f, style = Stroke(ringPx))
+        drawSonyPlayPause(turn.value, color)
+    }
+}
+
+private val GlowEase = CubicBezierEasing(0.2f, 0.7f, 0.3f, 1f)
+
+/** The pressed glow: grows from a quarter size and fades. */
+private fun DrawScope.drawGlow(p: Float, color: Color) {
+    val (op, sc) = when {
+        p < 0.18f -> (p / 0.18f) to (0.25f + 0.65f * (p / 0.18f))
+        p < 0.42f -> 1f to (0.9f + 0.1f * ((p - 0.18f) / 0.24f))
+        else -> (1f - (p - 0.42f) / 0.58f) to 1f
+    }
+    val r = size.minDimension / 2f * sc
+    drawCircle(
+        Brush.radialGradient(listOf(color.copy(alpha = 0.6f), color.copy(alpha = 0.3f), color.copy(alpha = 0.12f)), center, r),
+        r, alpha = op,
+    )
+}
+
+private fun clamp01(x: Float) = x.coerceIn(0f, 1f)
+private fun sm(x: Float): Float { val c = clamp01(x); return c * c * (3f - 2f * c) }
+
+private fun DrawScope.drawSonyPlayPause(t: Float, fg: Color) {
+    val k = size.minDimension / 192f
+    val e1 = clamp01(t / 0.32f)
+    val p1 = 1f - (1f - e1) * (1f - e1)
+    val p2 = sm((t - 0.22f) / 0.3f)
+    val p3 = sm((t - 0.5f) / 0.5f)
+    val rw = 12f * p1 + 10f * p3
+    val tw = (75f - 12f * p1 - 24f * p2) * (1f - p3)
+    val top = 63f; val bot = 129f; val mid = 96f
+    val apexA = 138f - 28f * p2 - 22f * p3
+    val apexB = 138f - 12f * p3
+    val side = androidx.compose.ui.graphics.lerp(fg.copy(alpha = 0.78f), fg, p3)
+    val face = androidx.compose.ui.graphics.lerp(fg, fg.copy(alpha = 0.87f), 0.2f + 0.5f * p2)
+    scale(k, k, Offset.Zero) {
+        fun prism(x: Float) {
+            if (rw > 0.5f) drawRect(side, Offset(x, top), androidx.compose.ui.geometry.Size(rw, bot - top))
+            if (tw > 0.5f) {
+                val p = Path().apply { moveTo(x + rw, top); lineTo(x + rw + tw, mid); lineTo(x + rw, bot); close() }
+                drawPath(p, face)
+            }
+            if (rw > 1f && tw > 1f) drawLine(Color.Black.copy(alpha = 0.18f), Offset(x + rw, top), Offset(x + rw, bot), 1.4f)
+        }
+        if (p2 > 0f) prism(apexB - rw - tw)
+        prism(apexA - rw - tw)
     }
 }
 

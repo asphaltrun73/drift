@@ -78,7 +78,6 @@ fun DriftApp(app: AppState) {
             // Drift's own rubber band replaces Android's stretch-and-glow everywhere.
             androidx.compose.foundation.LocalOverscrollFactory provides null,
         ) {
-            NpBackdrop(app)
             // Drift keeps no bar of its own: the whole screen is the page, and Android's own
             // status bar is one swipe down away when it is wanted.
             Pages(app, Modifier.fillMaxSize())
@@ -185,7 +184,7 @@ private fun Pages(app: AppState, modifier: Modifier) {
                             fwd -> (1f - t) * w
                             else -> t * w
                         }
-                    }.then(if (s is NowPlayingScreen) Modifier else Modifier.background(D.bg))
+                    }.background(D.bg)
                 ) {
                     PageContent(app, s)
                     if (moving != null) {

@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.onPlaced
@@ -80,7 +81,25 @@ class IconPart(d: String, val stroke: Float = 0f) {
 }
 
 /** An icon drawn from the mockup's SVG paths, scaled from its viewBox [vw]×[vh]. */
-class Glyphs(val vw: Float, val vh: Float, vararg val parts: IconPart)
+class Glyphs(val vw: Float, val vh: Float, vararg val parts: IconPart) {
+    /**
+     * What the glyph actually covers, in viewBox units with the stroke included. Icons are centred
+     * on this rather than on the viewBox, so a glyph whose art sits off-centre in its box (the
+     * skips, shuffle, repeat) still lands in the middle of the circle it is drawn in.
+     */
+    val box: androidx.compose.ui.geometry.Rect by lazy {
+        var r: androidx.compose.ui.geometry.Rect? = null
+        for (p in parts) {
+            val b = p.path.getBounds().inflate(p.stroke / 2f)
+            r = r?.let {
+                androidx.compose.ui.geometry.Rect(
+                    minOf(it.left, b.left), minOf(it.top, b.top), maxOf(it.right, b.right), maxOf(it.bottom, b.bottom),
+                )
+            } ?: b
+        }
+        r ?: androidx.compose.ui.geometry.Rect(0f, 0f, vw, vh)
+    }
+}
 
 object Ico {
     val Play = Glyphs(22f, 24f, IconPart("M4 2l16 10L4 22z"))
@@ -98,15 +117,19 @@ object Ico {
     val Album = Glyphs(16f, 16f, IconPart("M1.5 1.5h13v13h-13z", 1.6f), IconPart("M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z", 1.6f))
 }
 
-/** Draws [g] at its viewBox size × [scale] u, in [color]. */
+/** Draws [g] at its viewBox size × [scale] u, in [color], centred on the ink rather than the box. */
 @Composable
-fun Icon(g: Glyphs, color: Color, scale: Float = 1f, modifier: Modifier = Modifier) {
+fun Icon(g: Glyphs, color: Color, scale: Float = 1f, modifier: Modifier = Modifier, centreInk: Boolean = true) {
     Canvas(modifier.size((g.vw * scale).u, (g.vh * scale).u)) {
         val s = size.width / g.vw
+        val dx = if (centreInk) g.vw / 2f - g.box.center.x else 0f
+        val dy = if (centreInk) g.vh / 2f - g.box.center.y else 0f
         scale(s, s, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+            translate(dx, dy) {
             for (p in g.parts) {
                 if (p.stroke > 0f) drawPath(p.path, color, style = Stroke(p.stroke, cap = StrokeCap.Butt, join = StrokeJoin.Miter))
                 else drawPath(p.path, color, style = Fill)
+            }
             }
         }
     }

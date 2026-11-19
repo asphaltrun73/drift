@@ -89,7 +89,9 @@ fun PivotPage(app: AppState, sc: PivotScreen) {
     // The whole page stretches on overscroll — title, headings and rows together — so pulling down
     // at the top of a list brings the tucked-away top of "music" into view.
     Box(Modifier.fillMaxSize().rubber()) {
-        Mega("music", Modifier.graphicsLayer { translationX = drag.value * 0.24f })
+        // The giant title stays put while the headings and rows swipe sideways under it: it is the
+        // page's name, not part of the list, and moving it with every swipe only read as jitter.
+        Mega("music")
         Row(
             Modifier.padding(top = 74.u).wrapContentWidth(unbounded = true, align = Alignment.Start)
                 .graphicsLayer { translationX = base.value + drag.value * 0.8f; alpha = if (placed) 1f else 0f },

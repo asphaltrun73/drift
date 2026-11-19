@@ -79,96 +79,9 @@ import kotlinx.coroutines.launch
 
 /** Everything sits 12 u lower than the mockup, which left room for a status bar Drift no longer draws. */
 private const val DROP = 12f
-private const val BACKDROP_H = 300f
 private const val ART = 196f
-
-// ------------------------------------------------------------------------------------ related
-
-/** Which of the related albums is showing behind Now Playing, shared by the backdrop and the page. */
-internal object Related {
-    var list by mutableStateOf<List<Album>>(emptyList())
-    var label by mutableStateOf("")
-    var index by mutableIntStateOf(0)
-
-    /** The album, then the artist's others — or, failing those, more of the same genre. */
-    fun rebuild(app: AppState) {
-        val t = app.player.current
-        val lib = app.library.library
-        val al = t?.let { lib.albumById[it.albumId] }
-        if (al == null) { list = emptyList(); label = ""; index = 0; return }
-        var more = lib.albums.filter { it.artist == al.artist && it.id != al.id }
-        var name = "more from ${al.artist.lowercase()}"
-        if (more.isEmpty() && al.genre != LibraryBuilder.UNKNOWN_GENRE) {
-            more = lib.albums.filter { it.genre == al.genre && it.id != al.id }.shuffled().take(3)
-            name = "more ${al.genre.lowercase()}"
-        }
-        if (more.isEmpty()) name = al.artist.lowercase()
-        list = (listOf(al) + more).take(4)
-        label = name
-        index = 0
-    }
-}
-
-// ------------------------------------------------------------------------------------ backdrop
-
-/**
- * Behind Now Playing: the related albums blurred across the top of the screen, one slowly drifting
- * while the next fades in over it. Drawn by the host behind the pages so it outlives the page's own
- * slide in and out.
- */
-@Composable
-fun NpBackdrop(app: AppState) {
-    val show by animateFloatAsState(if (app.npOpen) 1f else 0f, tween(if (app.npOpen) 260 else 220), label = "npBackdrop")
-    if (show == 0f) return
-    val t = app.player.current
-    val lib = app.library.library
-
-    LaunchedEffect(t?.albumId, lib) { Related.rebuild(app) }
-    // One album at a time, six seconds each.
-    LaunchedEffect(Related.list) {
-        if (Related.list.size < 2) return@LaunchedEffect
-        while (true) {
-            delay(6000)
-            Related.index = (Related.index + 1) % Related.list.size
-        }
-    }
-    // The slow pan: restarted whenever the album changes (12 s, like the mockup's `drift`).
-    val pan = remember { Animatable(0f) }
-    LaunchedEffect(Related.index, Related.list) {
-        pan.snapTo(0f)
-        pan.animateTo(1f, tween(12_000, easing = LinearEasing))
-    }
-    val uPx = with(LocalDensity.current) { 1.u.toPx() }
-
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = show }.background(Color.Black)) {
-        Box(Modifier.fillMaxWidth().height(BACKDROP_H.u).clipToBounds()) {
-            Related.list.forEachIndexed { i, al ->
-                val on = i == Related.index
-                val a by animateFloatAsState(if (on) 1f else 0f, tween(1400), label = "slide")
-                if (a > 0f) {
-                    AlbumArt(
-                        lib, al.cover, 420f,
-                        Modifier.align(Alignment.Center).blur(3.u).graphicsLayer {
-                            alpha = a
-                            val p = if (on) pan.value else 0f
-                            val s = 1.15f + 0.10f * p
-                            scaleX = s; scaleY = s
-                            translationX = (10f - 30f * p) * uPx
-                            transformOrigin = TransformOrigin(0.5f, 0.5f)
-                        },
-                    )
-                }
-            }
-            // brightness .5
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.58f)))
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(0f to Color(0x33000000), 0.5f to Color(0x59000000), 1f to Color.Black)
-                )
-            )
-        }
-    }
-}
+/** The corner buttons: the way back at the left, the heart mirrored at the right. */
+private const val CORNER = 56f
 
 // ------------------------------------------------------------------------------------ page
 
@@ -180,34 +93,24 @@ fun NowPlayingPage(app: AppState) {
     val album = lib.albumById[t.albumId]
     val uPx = with(LocalDensity.current) { 1.u.toPx() }
 
-    Box(Modifier.fillMaxSize()) {
-        CircleBack(70f, Color.White, Modifier.offset((-22).u, (6f + DROP).u).tap { app.back() })
-
+    // Pitch black behind the song, like every other page: nothing drifts about back there.
+    Box(Modifier.fillMaxSize().background(D.bg)) {
+        // The corner buttons are the transport row's ring, mirrored across the screen: the way back
+        // pushed off the left edge, the heart exactly as far off the right.
+        Ring(CORNER, Line.Back, D.txt, Modifier.offset((-18).u, (10f + DROP).u), scale = 1.25f) { app.back() }
         val loved = app.ratings.get(t) >= 4
-        Box(
-            Modifier.align(Alignment.TopEnd).offset((-12).u, (10f + DROP).u).size(34.u)
-                .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).tap { app.toggleLoved() },
-            contentAlignment = Alignment.Center,
-        ) { Icon(if (loved) Ico.HeartFull else Ico.Heart, if (loved) acc.color else D.txt, 0.9f) }
+        Ring(
+            CORNER, if (loved) Ico.HeartFull else Ico.Heart, if (loved) acc.color else D.txt,
+            Modifier.align(Alignment.TopEnd).offset(18.u, (10f + DROP).u), scale = 1.05f,
+        ) { app.toggleLoved() }
 
-        // What the backdrop is showing, and a dot for each album behind this one.
-        Row(
-            Modifier.fillMaxWidth().padding(start = 64.u, end = 16.u).offset(y = (52f + DROP).u),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            val first = Related.index == 0
-            Column(Modifier.weight(1f)) {
-                Kick(if (first) "from" else "also", color = D.soft)
-                BasicText(
-                    (if (first) album?.title?.lowercase() ?: t.album.lowercase() else Related.label),
-                    Modifier.padding(top = 2.u), style = dq(20f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Row(Modifier.padding(bottom = 4.u), horizontalArrangement = Arrangement.spacedBy(4.u)) {
-                for (i in Related.list.indices) {
-                    Box(Modifier.size(5.u).clip(CircleShape).background(if (i == Related.index) acc.color else D.off))
-                }
-            }
+        // Which album this song comes from.
+        Column(Modifier.fillMaxWidth().padding(horizontal = 46.u).offset(y = (52f + DROP).u)) {
+            Kick("from", color = D.soft)
+            BasicText(
+                album?.title?.lowercase() ?: t.album.lowercase(),
+                Modifier.padding(top = 2.u), style = dq(20f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
 
         // Top to bottom from here: the cover and the song, the time, the format, the buttons.
@@ -316,97 +219,14 @@ private fun Transport(app: AppState, modifier: Modifier) {
     val shuffle = app.prefs.shuffle
     val repeat = app.prefs.repeat
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Ring(46f, Ico.Shuffle, if (shuffle) acc.color else D.soft, 0.82f) { app.toggleShuffle() }
-        Ring(58f, Ico.Prev, D.txt, 1f) { app.press(Key.Prev) }
-        SonyPlayPause(app, 86f)
-        Ring(58f, Ico.Next, D.txt, 1f) { app.press(Key.Next) }
+        Ring(46f, Ico.Shuffle, if (shuffle) acc.color else D.soft, scale = 0.82f) { app.toggleShuffle() }
+        Ring(58f, Ico.Prev, D.txt) { app.press(Key.Prev) }
+        SonyPlay(app, 86f)
+        Ring(58f, Ico.Next, D.txt) { app.press(Key.Next) }
         Box(contentAlignment = Alignment.Center) {
-            Ring(46f, Ico.Repeat, if (repeat != "Off") acc.color else D.soft, 0.82f) { app.cycleRepeat() }
+            Ring(46f, Ico.Repeat, if (repeat != "Off") acc.color else D.soft, scale = 0.82f) { app.cycleRepeat() }
             if (repeat == "One") BasicText("1", Modifier.offset(x = 11.u, y = 9.u), style = mt(9f, acc.color, 700))
         }
-    }
-}
-
-/** A thin outlined circle with a glyph in it. */
-@Composable
-private fun Ring(d: Float, g: Glyphs, color: Color, scale: Float, onTap: () -> Unit) {
-    Box(
-        Modifier.size(d.u).border(1.6.u, color.copy(alpha = 0.55f), CircleShape).tap(onTap),
-        contentAlignment = Alignment.Center,
-    ) { Icon(g, color, scale * d / 58f * 1.1f) }
-}
-
-/**
- * The play/pause button with Sony's 3D turn: the triangle grows a shaded side, splits into two
- * wedges, and the wedges' faces narrow until only the sides remain as the pause bars — drawn in
- * Sony's own 192-unit frame, as in Alchemy. A tap also flashes a soft glow inside the ring.
- */
-@Composable
-private fun SonyPlayPause(app: AppState, sizeU: Float) {
-    val playing = app.player.isPlaying
-    val turn = remember { Animatable(if (playing) 1f else 0f) }
-    val glow = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val ringPx = with(LocalDensity.current) { 1.6.u.toPx() }
-    LaunchedEffect(playing) {
-        val to = if (playing) 1f else 0f
-        turn.animateTo(to, tween((320 * abs(to - turn.value)).toInt().coerceAtLeast(1), easing = LinearEasing))
-    }
-    Canvas(
-        Modifier.size(sizeU.u).clip(CircleShape).clickable(interactionSource = null, indication = null) {
-            if (Hold.refuse()) return@clickable
-            app.press(Key.PlayPause)
-            scope.launch { glow.snapTo(0f); glow.animateTo(1f, tween(620, easing = CubicBezierEasing(0.2f, 0.7f, 0.3f, 1f))) }
-        }
-    ) {
-        val g = glow.value
-        if (g > 0f && g < 1f) drawGlow(g)
-        drawCircle(D.txt, size.minDimension / 2f - ringPx / 2f, style = Stroke(ringPx))
-        drawSonyPlayPause(turn.value, D.txt)
-    }
-}
-
-/** The pressed glow: grows from a quarter size and fades. */
-private fun DrawScope.drawGlow(p: Float) {
-    val (op, sc) = when {
-        p < 0.18f -> (p / 0.18f) to (0.25f + 0.65f * (p / 0.18f))
-        p < 0.42f -> 1f to (0.9f + 0.1f * ((p - 0.18f) / 0.24f))
-        else -> (1f - (p - 0.42f) / 0.58f) to 1f
-    }
-    val r = size.minDimension / 2f * sc
-    drawCircle(
-        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.6f), Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.12f)), center, r),
-        r, alpha = op,
-    )
-}
-
-private fun clamp01(x: Float) = x.coerceIn(0f, 1f)
-private fun sm(x: Float): Float { val c = clamp01(x); return c * c * (3f - 2f * c) }
-
-private fun DrawScope.drawSonyPlayPause(t: Float, fg: Color) {
-    val k = size.minDimension / 192f
-    val e1 = clamp01(t / 0.32f)
-    val p1 = 1f - (1f - e1) * (1f - e1)
-    val p2 = sm((t - 0.22f) / 0.3f)
-    val p3 = sm((t - 0.5f) / 0.5f)
-    val rw = 12f * p1 + 10f * p3
-    val tw = (75f - 12f * p1 - 24f * p2) * (1f - p3)
-    val top = 63f; val bot = 129f; val mid = 96f
-    val apexA = 138f - 28f * p2 - 22f * p3
-    val apexB = 138f - 12f * p3
-    val side = lerp(Color(0xFFC9C9C9), fg, p3)
-    val face = lerp(fg, Color(0xFFDEDEDE), 0.2f + 0.5f * p2)
-    scale(k, k, Offset.Zero) {
-        fun prism(x: Float) {
-            if (rw > 0.5f) drawRect(side, Offset(x, top), Size(rw, bot - top))
-            if (tw > 0.5f) {
-                val p = Path().apply { moveTo(x + rw, top); lineTo(x + rw + tw, mid); lineTo(x + rw, bot); close() }
-                drawPath(p, face)
-            }
-            if (rw > 1f && tw > 1f) drawLine(Color.Black.copy(alpha = 0.18f), Offset(x + rw, top), Offset(x + rw, bot), 1.4f)
-        }
-        if (p2 > 0f) prism(apexB - rw - tw)
-        prism(apexA - rw - tw)
     }
 }
 

@@ -159,12 +159,13 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
         // Home carries no mini player, so playback sits in the bottom-right corner instead: a
         // bigger circled play that takes the accent while something is playing, standing the same
         // distance off the right edge as off the bottom. A tap opens Now Playing.
+        // It is Now Playing's own button — same ring, same Sony turn — so the two read as one
+        // control; here a tap opens Now Playing instead of stopping the music.
         if (app.player.hasQueue) {
-            val playing = app.player.isPlaying
-            CirclePlay(
-                playing, 50f, if (playing) acc.color else D.txt,
-                Modifier.align(Alignment.BottomEnd).padding(end = 26.u, bottom = 26.u).tap { app.openNowPlaying() },
-            )
+            SonyPlay(
+                app, 50f, if (app.player.isPlaying) acc.color else D.txt,
+                Modifier.align(Alignment.BottomEnd).padding(end = 26.u, bottom = 26.u),
+            ) { app.openNowPlaying() }
         }
         // The marks at the right edge: the shelves are over there.
         Column(
