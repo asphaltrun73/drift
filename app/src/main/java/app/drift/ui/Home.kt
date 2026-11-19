@@ -346,7 +346,7 @@ private fun Shelves(app: AppState, home: HomeScreen) {
             // recent
             ShelfTitle("recent", null)
             val recent = app.history.mapNotNull { lib.albumById[it] }.distinct().take(10)
-                .mapIndexed { i, al -> ShelfItem(al, al.title, al.artist, round = false, big = i == 0) { app.openAlbum(al) } }
+                .map { al -> ShelfItem(al, al.title, al.artist, round = false) { app.openAlbum(al) } }
             ShelfRow(lib, recent, shuffle = { app.shuffleAll() })
             // new
             val fresh = remember(lib) { lib.albums.sortedByDescending { al -> al.tracks.maxOf { it.dateAdded } }.take(10) }
@@ -356,7 +356,7 @@ private fun Shelves(app: AppState, home: HomeScreen) {
     }
 }
 
-private class ShelfItem(val album: Album, val title: String, val sub: String, val round: Boolean, val big: Boolean = false, val go: () -> Unit)
+private class ShelfItem(val album: Album, val title: String, val sub: String, val round: Boolean, val go: () -> Unit)
 
 @Composable
 private fun ShelfTitle(s: String, small: String?) {
@@ -366,28 +366,59 @@ private fun ShelfTitle(s: String, small: String?) {
     }
 }
 
+/** The carousel's covers: the one in the middle full size, the others smaller and dimmer. */
+private const val SHELF_ITEM = 132f
+private const val SHELF_GAP = 12f
+
+/**
+ * A shelf as a carousel: it snaps, so one cover always ends up in the middle of the pane, and that
+ * cover is the biggest and brightest of them. The size and the dimming are read while drawing, not
+ * by recomposing, so a flick costs nothing but the scroll itself.
+ */
 @Composable
 private fun ShelfRow(lib: Library, items: List<ShelfItem>, shuffle: (() -> Unit)? = null) {
     val acc = accent()
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val uPx = with(LocalDensity.current) { 1.u.toPx() }
+    // Equal padding either side makes "snapped to the start of the content" mean "in the middle".
+    val side = (SHELF_W - 6f - SHELF_ITEM) / 2f
+    val n = items.size + if (shuffle != null) 1 else 0
     LazyRow(
-        Modifier.fillMaxWidth().padding(bottom = 20.u),
-        contentPadding = PaddingValues(end = 16.u),
-        horizontalArrangement = Arrangement.spacedBy(8.u),
+        Modifier.fillMaxWidth().padding(bottom = 18.u),
+        state = state,
+        flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(state),
+        contentPadding = PaddingValues(start = side.u, end = side.u),
+        horizontalArrangement = Arrangement.spacedBy(SHELF_GAP.u),
     ) {
-        items(items.size) { k ->
-            val it = items[k]
-            val w = if (it.big) 150f else 96f
-            Column(Modifier.width(w.u).tap(it.go)) {
-                AlbumArt(lib, it.album.cover, w, Modifier.clip(if (it.round) CircleShape else RoundedCornerShape(10.u)))
-                BasicText(it.title, Modifier.padding(top = 5.u), style = dq(13f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                BasicText(it.sub, style = dq(11.5f, D.mute, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (shuffle != null) item {
+        items(n) { k ->
             Box(
-                Modifier.size(96.u).clip(RoundedCornerShape(10.u)).background(acc.color).tap(shuffle).padding(10.u),
-                contentAlignment = Alignment.BottomStart,
-            ) { BasicText("shuffle everything", style = dq(19f, acc.ink, lh = 1.05f)) }
+                Modifier.width(SHELF_ITEM.u).graphicsLayer {
+                    val info = state.layoutInfo
+                    val here = info.visibleItemsInfo.firstOrNull { v -> v.index == k }
+                    val away = if (here == null) 1f else {
+                        val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                        (abs(here.offset + here.size / 2f - mid) / (here.size + SHELF_GAP * uPx)).coerceAtMost(1f)
+                    }
+                    val s = 1f - 0.2f * away
+                    scaleX = s; scaleY = s
+                    alpha = 1f - 0.5f * away
+                }
+            ) {
+                if (k < items.size) {
+                    val it = items[k]
+                    Column(Modifier.tap(it.go)) {
+                        AlbumArt(lib, it.album.cover, SHELF_ITEM, Modifier.clip(if (it.round) CircleShape else RoundedCornerShape(12.u)))
+                        BasicText(it.title, Modifier.padding(top = 6.u), style = dq(14f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicText(it.sub, style = dq(12f, D.mute, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                } else {
+                    Box(
+                        Modifier.size(SHELF_ITEM.u).clip(RoundedCornerShape(12.u)).background(acc.color)
+                            .tap { shuffle?.invoke() }.padding(12.u),
+                        contentAlignment = Alignment.BottomStart,
+                    ) { BasicText("shuffle everything", style = dq(22f, acc.ink, lh = 1.05f)) }
+                }
+            }
         }
     }
 }
