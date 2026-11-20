@@ -219,7 +219,7 @@ fun NowPlayingPage(app: AppState) {
 // ------------------------------------------------------------------------------------ the queue
 
 /** One row of the queue, and how far a finger must travel to push a song past the next one. */
-private const val Q_ROW = 56f
+private const val Q_ROW = 64f
 
 /**
  * Everything queued up — whatever playlist, album or folder the music came from — in the space the
@@ -246,10 +246,10 @@ private fun QueuePanel(app: AppState, lift: Animatable<Float, *>, maxLift: Float
             alpha = p
         }
     ) {
-        Kick("queue", Modifier.offset(x = 24.u, y = (QUEUE_TOP - 22f).u), color = acc.color)
+        Kick("queue", Modifier.offset(x = 16.u, y = (QUEUE_TOP - 22f).u), color = acc.color)
         BasicText(
             "${app.player.index + 1} / ${queue.size}",
-            Modifier.align(Alignment.TopEnd).offset(x = (-24).u, y = (QUEUE_TOP - 22f).u),
+            Modifier.align(Alignment.TopEnd).offset(x = (-16).u, y = (QUEUE_TOP - 22f).u),
             style = mt(11f, D.mute, 600, track = 1f).copy(fontFeatureSettings = "tnum"), maxLines = 1,
         )
         androidx.compose.foundation.lazy.LazyColumn(
@@ -265,19 +265,19 @@ private fun QueuePanel(app: AppState, lift: Animatable<Float, *>, maxLift: Float
                             if (held) { translationY = dragBy; scaleX = 1.02f; scaleY = 1.02f; shadowElevation = 8f }
                         }
                         .tap { app.player.skipTo(i) }
-                        .padding(start = 24.u, end = 14.u),
+                        .padding(start = 16.u, end = 10.u),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.u),
                 ) {
-                    AlbumArt(lib, track, 38f, Modifier.clip(RoundedCornerShape(6.u)))
+                    AlbumArt(lib, track, 46f, Modifier.clip(RoundedCornerShape(6.u)))
                     Column(Modifier.weight(1f)) {
                         BasicText(
                             track.title,
-                            style = dq(15f, if (i == app.player.index) acc.color else D.txt, lh = 1.2f),
+                            style = dq(22f, if (i == app.player.index) acc.color else D.txt, track = -0.3f, lh = 1.15f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         BasicText(
-                            track.artist, style = dq(11.5f, D.mute, lh = 1.25f),
+                            track.artist, style = dq(13f, D.mute, lh = 1.3f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
