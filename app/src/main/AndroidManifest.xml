@@ -13,6 +13,8 @@
 
     <!-- HOLD switch: wake the screen when HOLD is released (Android 14 special access). -->
     <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
+    <!-- The keyguard has nothing to ask for here: Drift dismisses it when it appears. -->
+    <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
 
     <!-- Sony's sound engine and sound settings app (see audio/SonySound.kt). -->
     <queries>

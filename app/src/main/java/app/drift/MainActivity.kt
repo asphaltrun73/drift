@@ -43,6 +43,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         app = AppState(applicationContext, lifecycleScope)
         goImmersive()
+        // The only way an app can turn the screen off is the device admin's lockNow(), which also
+        // raises the keyguard. Drift is the whole device here, so it shows over that keyguard and
+        // asks for it to go: with no PIN or pattern set, Android simply dismisses it and the music
+        // is back on screen, instead of a lock screen nobody asked for.
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
 
         // Music library access: ask once on first launch; menus offer "Allow access" if declined.
         val access = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -107,12 +113,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        dismissKeyguard()
         if (app.library.hasPermission() && app.library.status == LibraryStatus.NeedsPermission) app.library.refresh()
+    }
+
+    /** Sends the keyguard away whenever it turns up over Drift (it has nothing to ask for). */
+    private fun dismissKeyguard() {
+        val km = getSystemService(android.app.KeyguardManager::class.java) ?: return
+        if (!km.isKeyguardLocked) return
+        runCatching { km.requestDismissKeyguard(this, null) }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) goImmersive()
+        if (hasFocus) { goImmersive(); dismissKeyguard() }
     }
 
     /** The whole 720×1280 panel belongs to the player: no status or navigation bar. */
