@@ -76,9 +76,9 @@ private const val SHELF_W = 320f
 private const val WORD_SIZE = 48f
 private const val WORD_GAP = 20f
 
-/** The play mark in the corner, and how far of it hangs past the right edge. */
-private const val PLAY_D = 124f
-private const val PLAY_TUCK = 30f
+/** The play mark in the corner, and how far of it hangs past the right edge (its tip is off-screen). */
+private const val PLAY_D = 174f
+private const val PLAY_TUCK = 72f
 
 /** One word of the home menu. [lit] keeps it in the accent whatever its state. */
 private class Word(val text: String, val count: String?, val lit: Boolean = false, val go: () -> Unit)
@@ -190,8 +190,8 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
         if (app.player.hasQueue) {
             SonyPlay(
                 app, PLAY_D, if (app.player.isPlaying) acc.color else D.txt,
-                Modifier.align(Alignment.BottomEnd).offset(x = PLAY_TUCK.u, y = (-20).u),
-                ring = false,
+                Modifier.align(Alignment.BottomEnd).offset(x = PLAY_TUCK.u, y = (-16).u),
+                ring = false, corner = 11f,
             ) { app.openNowPlaying() }
         }
         // The marks at the right edge: the shelves are over there.

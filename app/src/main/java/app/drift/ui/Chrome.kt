@@ -234,6 +234,8 @@ fun SonyPlay(
     app: AppState, sizeU: Float, color: Color = D.txt, modifier: Modifier = Modifier,
     /** The thin circle around it; without it the mark stands on its own. */
     ring: Boolean = true,
+    /** Rounds the mark's own corners, in Sony's 192-unit frame (0 keeps them sharp). */
+    corner: Float = 0f,
     onTap: (() -> Unit)? = null,
 ) {
     val playing = app.player.isPlaying
@@ -246,7 +248,7 @@ fun SonyPlay(
         turn.animateTo(to, tween((320 * abs(to - turn.value)).toInt().coerceAtLeast(1), easing = LinearEasing))
     }
     Canvas(
-        modifier.size(sizeU.u).clip(CircleShape).clickable(interactionSource = null, indication = null) {
+        modifier.size(sizeU.u).then(if (ring) Modifier.clip(CircleShape) else Modifier).clickable(interactionSource = null, indication = null) {
             if (Hold.refuse()) return@clickable
             if (onTap != null) onTap() else app.press(Key.PlayPause)
             scope.launch { glow.snapTo(0f); glow.animateTo(1f, tween(620, easing = GlowEase)) }
@@ -255,7 +257,7 @@ fun SonyPlay(
         val g = glow.value
         if (g > 0f && g < 1f) drawGlow(g, color)
         if (ring) drawCircle(color, size.minDimension / 2f - ringPx / 2f, style = Stroke(ringPx))
-        drawSonyPlayPause(turn.value, color)
+        drawSonyPlayPause(turn.value, color, corner)
     }
 }
 
@@ -278,7 +280,7 @@ private fun DrawScope.drawGlow(p: Float, color: Color) {
 private fun clamp01(x: Float) = x.coerceIn(0f, 1f)
 private fun sm(x: Float): Float { val c = clamp01(x); return c * c * (3f - 2f * c) }
 
-private fun DrawScope.drawSonyPlayPause(t: Float, fg: Color) {
+private fun DrawScope.drawSonyPlayPause(t: Float, fg: Color, round: Float = 0f) {
     val k = size.minDimension / 192f
     val e1 = clamp01(t / 0.32f)
     val p1 = 1f - (1f - e1) * (1f - e1)
@@ -293,10 +295,16 @@ private fun DrawScope.drawSonyPlayPause(t: Float, fg: Color) {
     val face = androidx.compose.ui.graphics.lerp(fg, fg.copy(alpha = 0.87f), 0.2f + 0.5f * p2)
     scale(k, k, Offset.Zero) {
         fun prism(x: Float) {
-            if (rw > 0.5f) drawRect(side, Offset(x, top), androidx.compose.ui.geometry.Size(rw, bot - top))
+            if (rw > 0.5f) {
+                val box = androidx.compose.ui.geometry.Size(rw, bot - top)
+                if (round > 0f) drawRoundRect(side, Offset(x, top), box, androidx.compose.ui.geometry.CornerRadius(minOf(round, rw / 2f)))
+                else drawRect(side, Offset(x, top), box)
+            }
             if (tw > 0.5f) {
                 val p = Path().apply { moveTo(x + rw, top); lineTo(x + rw + tw, mid); lineTo(x + rw, bot); close() }
                 drawPath(p, face)
+                // A stroke with round joins takes the sharpness off the tip and the two back corners.
+                if (round > 0f) drawPath(p, face, style = Stroke(round, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
             if (rw > 1f && tw > 1f) drawLine(Color.Black.copy(alpha = 0.18f), Offset(x + rw, top), Offset(x + rw, bot), 1.4f)
         }
