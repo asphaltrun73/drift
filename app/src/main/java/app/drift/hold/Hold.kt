@@ -30,10 +30,14 @@ class HoldAdmin : DeviceAdminReceiver()
  */
 object Hold {
     const val ACTION = "android.intent.action.HOLD_SWITCH_STATE_CHANGED"
-    private const val SCREEN_OFF_DELAY_MS = 900L
+    // Long enough to read the line on the lock screen before the screen goes dark.
+    private const val SCREEN_OFF_DELAY_MS = 3200L
 
     /** True while the HOLD slider is on. The UI shows the lock and ignores input. */
     var locked by mutableStateOf(false)
+        private set
+    /** Bumps every time the switch goes on, so the lock screen can take a new line. */
+    var locks by mutableStateOf(0)
         private set
     /** Bumps when a press is refused while locked, so the UI can flash the lock. */
     var nudge by mutableStateOf(0)
@@ -71,6 +75,7 @@ object Hold {
     private fun onSwitch(on: Boolean) {
         if (!enabled()) { if (locked) disable(); return }
         locked = on
+        if (on) locks++
         main.removeCallbacksAndMessages(null)
         if (on) {
             main.postDelayed({ if (locked) screenOff() }, SCREEN_OFF_DELAY_MS)
