@@ -78,7 +78,7 @@ private const val WORD_GAP = 20f
 
 /** The play mark in the corner, and how far of it hangs past the right edge (its tip is off-screen). */
 private const val PLAY_D = 174f
-private const val PLAY_TUCK = 72f
+private const val PLAY_TUCK = 67f
 
 /** One word of the home menu. [lit] keeps it in the accent whatever its state. */
 private class Word(val text: String, val count: String?, val lit: Boolean = false, val go: () -> Unit)
