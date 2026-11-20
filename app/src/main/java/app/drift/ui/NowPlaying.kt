@@ -206,7 +206,13 @@ private fun Transport(app: AppState, modifier: Modifier) {
     val acc = accent()
     val shuffle = app.prefs.shuffle
     val repeat = app.prefs.repeat
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    // Shuffle and repeat sit where the skips used to be, either side of the play mark, and the
+    // space out at the edges is left open.
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.u, Alignment.CenterHorizontally),
+    ) {
         Press(50f, Ico.Shuffle, if (shuffle) acc.color else D.soft, 1.15f) { app.toggleShuffle() }
         // No skip buttons: throwing the artwork sideways does that, so the space either side of the
         // play mark is left open.
