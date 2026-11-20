@@ -15,7 +15,7 @@ private val DC_PHASE = listOf("Type A Low", "Type A Standard", "Type A High", "T
 private val VINYL = mapOf(1 to "Standard", 2 to "Arm Resonance", 3 to "Turntable Resonance", 4 to "Surface Noise")
 
 /** Reads a boolean from Sony's engine; re-read whenever [SonySound.version] changes. */
-private fun AppState.sonyBool(getter: String): Boolean { sony.version; return sony.get(getter) as? Boolean ?: false }
+internal fun AppState.sonyBool(getter: String): Boolean { sony.version; return sony.get(getter) as? Boolean ?: false }
 private fun AppState.sonyInt(getter: String): Int { sony.version; return sony.get(getter) as? Int ?: 0 }
 
 fun AppState.sonyMenu(): ListScreen = ListScreen("Sony Sound") {
@@ -46,7 +46,7 @@ fun AppState.sonyMenu(): ListScreen = ListScreen("Sony Sound") {
     )
 }
 
-private fun AppState.toggleSony(name: String) {
+internal fun AppState.toggleSony(name: String) {
     val now = sony.get("get$name") as? Boolean ?: return
     if (!sony.set("set$name", !now)) showToast("Sony didn't accept the change")
 }

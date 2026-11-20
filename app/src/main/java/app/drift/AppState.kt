@@ -159,6 +159,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         if (app.drift.hold.Hold.refuse()) return true
         if (ask != null) { ask = null; return true }
         if (sheet != null) { sheet = null; return true }
+        if (panelOpen) { panelOpen = false; return true }
         if (jumpOpen) { jumpOpen = false; return true }
         if (npOpen && npQueue) { npQueue = false; return true }
         // Leaving an album cover flow turned into: no slide, the cover turns back instead.
@@ -176,7 +177,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
 
     private fun open(s: app.drift.nav.Screen) {
         if (app.drift.hold.Hold.refuse() || nav.busy) return
-        barOpen = false; jumpOpen = false; sheet = null; ask = null
+        barOpen = false; jumpOpen = false; sheet = null; ask = null; panelOpen = false
         nav.push(s)
     }
 
@@ -189,7 +190,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
      */
     fun openAlbumFromCover(al: app.drift.data.Album) {
         if (app.drift.hold.Hold.refuse() || nav.busy) return
-        barOpen = false; jumpOpen = false; sheet = null; ask = null
+        barOpen = false; jumpOpen = false; sheet = null; ask = null; panelOpen = false
         nav.push(AlbumScreen(al, fromCover = true), instant = true)
     }
     fun openArtist(a: app.drift.data.Artist) = open(ArtistScreen(a))
@@ -250,6 +251,9 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     }
 
     fun closeNowPlaying() { if (npOpen) nav.pop() }
+
+    /** Drift’s own control centre is open over the page. */
+    var panelOpen by mutableStateOf(false)
 
     /** Now Playing is pushed up and the queue is showing underneath it. */
     var npQueue by mutableStateOf(false)
