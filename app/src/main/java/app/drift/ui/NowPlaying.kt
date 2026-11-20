@@ -219,7 +219,7 @@ fun NowPlayingPage(app: AppState) {
 // ------------------------------------------------------------------------------------ the queue
 
 /** One row of the queue, and how far a finger must travel to push a song past the next one. */
-private const val Q_ROW = 64f
+private const val Q_ROW = 60f
 
 /**
  * Everything queued up — whatever playlist, album or folder the music came from — in the space the
@@ -269,15 +269,15 @@ private fun QueuePanel(app: AppState, lift: Animatable<Float, *>, maxLift: Float
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.u),
                 ) {
-                    AlbumArt(lib, track, 46f, Modifier.clip(RoundedCornerShape(6.u)))
+                    AlbumArt(lib, track, 42f, Modifier.clip(RoundedCornerShape(6.u)))
                     Column(Modifier.weight(1f)) {
                         BasicText(
                             track.title,
-                            style = dq(22f, if (i == app.player.index) acc.color else D.txt, track = -0.3f, lh = 1.15f),
+                            style = dq(20f, if (i == app.player.index) acc.color else D.txt, track = -0.3f, lh = 1.15f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         BasicText(
-                            track.artist, style = dq(13f, D.mute, lh = 1.3f),
+                            track.artist, style = dq(12f, D.mute, lh = 1.3f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }

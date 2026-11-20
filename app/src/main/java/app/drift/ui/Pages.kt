@@ -182,7 +182,7 @@ internal fun AlbumTrackRow(app: AppState, al: app.drift.data.Album, i: Int, mult
         val n = if (t.number > 0) (if (multiDisc) "${t.disc}-${t.number}" else "${t.number}") else "${i + 1}"
         BasicText(n, Modifier.width(if (multiDisc) 34.u else 26.u), style = mt(13f, if (playing) acc.color else D.mute).copy(fontFeatureSettings = "tnum"))
         BasicText(
-            t.title, Modifier.weight(1f), style = dq(21f, if (playing) acc.color else D.txt, track = -0.3f, lh = 1.15f),
+            t.title, Modifier.weight(1f), style = dq(19f, if (playing) acc.color else D.txt, track = -0.3f, lh = 1.15f),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Column(horizontalAlignment = Alignment.End) {
@@ -297,8 +297,8 @@ private fun SetRow(label: String, sub: String?, toggle: Boolean?, onTap: (() -> 
         horizontalArrangement = Arrangement.spacedBy(12.u),
     ) {
         Column(Modifier.weight(1f)) {
-            BasicText(label, style = dq(22f, D.txt, track = -0.3f, lh = 1.15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!sub.isNullOrEmpty()) BasicText(sub, style = dq(13f, D.mute, lh = 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BasicText(label, style = dq(20f, D.txt, track = -0.3f, lh = 1.15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!sub.isNullOrEmpty()) BasicText(sub, style = dq(12f, D.mute, lh = 1.3f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (toggle != null && onTap != null) Sw(toggle, onClick = onTap)
     }

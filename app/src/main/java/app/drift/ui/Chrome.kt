@@ -399,14 +399,14 @@ fun RowLine(
     onLong: (() -> Unit)? = null, onTap: (() -> Unit)?,
 ) {
     Row(
-        Modifier.fillMaxWidth().tapHold(onTap, onLong).padding(vertical = 9.u),
+        Modifier.fillMaxWidth().tapHold(onTap, onLong).padding(vertical = 8.u),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.u),
     ) {
-        if (art != null) AlbumArt(lib, art, 46f, Modifier.clip(RoundedCornerShape(6.u)))
+        if (art != null) AlbumArt(lib, art, 42f, Modifier.clip(RoundedCornerShape(6.u)))
         Column(Modifier.weight(1f)) {
-            BasicText(title, style = dq(22f, titleColor, track = -0.3f, lh = 1.15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub != null) BasicText(sub, style = dq(13f, D.mute, lh = 1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(title, style = dq(20f, titleColor, track = -0.3f, lh = 1.15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) BasicText(sub, style = dq(12f, D.mute, lh = 1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (spec != null || right != null) {
             Column(horizontalAlignment = Alignment.End) {
