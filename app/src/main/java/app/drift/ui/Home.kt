@@ -76,6 +76,10 @@ private const val SHELF_W = 320f
 private const val WORD_SIZE = 48f
 private const val WORD_GAP = 20f
 
+/** The play mark in the corner, and how far of it hangs past the right edge. */
+private const val PLAY_D = 124f
+private const val PLAY_TUCK = 30f
+
 /** One word of the home menu. [lit] keeps it in the accent whatever its state. */
 private class Word(val text: String, val count: String?, val lit: Boolean = false, val go: () -> Unit)
 
@@ -141,7 +145,9 @@ fun HomePage(app: AppState, home: HomeScreen) {
 private fun MenuSide(app: AppState, home: HomeScreen) {
     val acc = accent()
     val lib = app.library.library
-    Box(Modifier.requiredWidth(360.u).fillMaxHeight()) {
+    // Clipped to the pane, so the play mark hanging past the right edge is cut by the edge of the
+    // screen and never pokes into the shelves when they are pulled over.
+    Box(Modifier.requiredWidth(360.u).fillMaxHeight().clipToBounds()) {
         ArtWall(app, Modifier.offset(y = 22.u))
         // No wordmark: the four words are the home screen. The top padding stands in for the line
         // "DRIFT" used to take, so the words stay where they were.
@@ -179,12 +185,13 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
         // Home carries no mini player, so playback sits in the bottom-right corner instead: a
         // bigger circled play that takes the accent while something is playing, standing the same
         // distance off the right edge as off the bottom. A tap opens Now Playing.
-        // It is Now Playing's own button — same ring, same Sony turn — so the two read as one
-        // control; here a tap opens Now Playing instead of stopping the music.
+        // Playback lives in the bottom-right corner: Now Playing's own mark, big and with no circle
+        // round it, tucked part-way under the right edge. A tap opens Now Playing.
         if (app.player.hasQueue) {
             SonyPlay(
-                app, 50f, if (app.player.isPlaying) acc.color else D.txt,
-                Modifier.align(Alignment.BottomEnd).padding(end = 26.u, bottom = 26.u),
+                app, PLAY_D, if (app.player.isPlaying) acc.color else D.txt,
+                Modifier.align(Alignment.BottomEnd).offset(x = PLAY_TUCK.u, y = (-20).u),
+                ring = false,
             ) { app.openNowPlaying() }
         }
         // The marks at the right edge: the shelves are over there.

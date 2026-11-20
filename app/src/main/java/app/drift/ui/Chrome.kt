@@ -230,7 +230,12 @@ fun Ring(d: Float, g: Glyphs, color: Color, modifier: Modifier = Modifier, scale
  * changes (play/pause there, open Now Playing here).
  */
 @Composable
-fun SonyPlay(app: AppState, sizeU: Float, color: Color = D.txt, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null) {
+fun SonyPlay(
+    app: AppState, sizeU: Float, color: Color = D.txt, modifier: Modifier = Modifier,
+    /** The thin circle around it; without it the mark stands on its own. */
+    ring: Boolean = true,
+    onTap: (() -> Unit)? = null,
+) {
     val playing = app.player.isPlaying
     val turn = remember { Animatable(if (playing) 1f else 0f) }
     val glow = remember { Animatable(0f) }
@@ -249,7 +254,7 @@ fun SonyPlay(app: AppState, sizeU: Float, color: Color = D.txt, modifier: Modifi
     ) {
         val g = glow.value
         if (g > 0f && g < 1f) drawGlow(g, color)
-        drawCircle(color, size.minDimension / 2f - ringPx / 2f, style = Stroke(ringPx))
+        if (ring) drawCircle(color, size.minDimension / 2f - ringPx / 2f, style = Stroke(ringPx))
         drawSonyPlayPause(turn.value, color)
     }
 }

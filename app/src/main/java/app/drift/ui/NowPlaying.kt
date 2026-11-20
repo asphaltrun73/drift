@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -77,82 +78,69 @@ import kotlinx.coroutines.launch
  * comes up on a tap and goes away again by itself.
  */
 
-/** Everything sits 12 u lower than the mockup, which left room for a status bar Drift no longer draws. */
-private const val DROP = 12f
-private const val ART = 196f
-/** The corner buttons: the way back at the left, the heart mirrored at the right. */
-private const val CORNER = 56f
+/** The artwork: the full width of the screen from the very top, fading out above the controls. */
+private const val ART_H = 430f
 
 // ------------------------------------------------------------------------------------ page
 
 @Composable
 fun NowPlayingPage(app: AppState) {
     val t = app.player.current ?: return
-    val acc = accent()
     val lib = app.library.library
-    val album = lib.albumById[t.albumId]
     val uPx = with(LocalDensity.current) { 1.u.toPx() }
 
-    // Pitch black behind the song, like every other page: nothing drifts about back there.
     Box(Modifier.fillMaxSize().background(D.bg)) {
-        // The corner buttons are the transport row's ring, mirrored across the screen: the way back
-        // pushed off the left edge, the heart exactly as far off the right.
-        Ring(CORNER, Line.Back, D.txt, Modifier.offset((-18).u, (10f + DROP).u), scale = 1.25f) { app.back() }
-        val loved = app.ratings.get(t) >= 4
-        Ring(
-            CORNER, if (loved) Ico.HeartFull else Ico.Heart, if (loved) acc.color else D.txt,
-            Modifier.align(Alignment.TopEnd).offset(18.u, (10f + DROP).u), scale = 1.05f,
-        ) { app.toggleLoved() }
-
-        // Which album this song comes from.
-        Column(Modifier.fillMaxWidth().padding(horizontal = 46.u).offset(y = (52f + DROP).u)) {
-            Kick("from", color = D.soft)
-            BasicText(
-                album?.title?.lowercase() ?: t.album.lowercase(),
-                Modifier.padding(top = 2.u), style = dq(20f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        // Top to bottom from here: the cover and the song, the time, the format, the buttons.
+        // The artwork fills the top of the screen edge to edge and sinks into the black above the
+        // buttons. Throw it sideways for the next song or the one before, as before.
         key(t.id) {
             val enter = remember { Animatable(0f) }
             LaunchedEffect(Unit) { enter.animateTo(1f, tween(Motion.PAGE_IN, easing = Glide)) }
-            Column(
-                Modifier.fillMaxWidth().offset(y = (112f + DROP).u).padding(horizontal = 20.u),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CoverSwipe(
-                    app,
-                    Modifier.size(ART.u).graphicsLayer {
-                        val e = enter.value
-                        translationX = (1f - e) * 60f * uPx
-                        rotationZ = (1f - e) * 2f
-                        alpha = e
-                    },
-                ) { AlbumArt(lib, t, ART, Modifier.shadow(20.u, RoundedCornerShape(14.u)).clip(RoundedCornerShape(14.u))) }
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 14.u).graphicsLayer { alpha = enter.value },
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            CoverSwipe(app, Modifier.fillMaxWidth().height(ART_H.u)) {
+                Box(
+                    Modifier.fillMaxSize().clipToBounds().drawWithContent {
+                        drawContent()
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.22f),
+                                0.72f to Color.Black.copy(alpha = 0.72f), 0.9f to Color.Black, 1f to Color.Black,
+                            )
+                        )
+                    }
                 ) {
-                    BasicText(
-                        t.title.lowercase(), style = dq(30f, D.txt, track = -0.5f, lh = 1.15f, align = TextAlign.Center),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    BasicText(
-                        "${t.artist} · ${t.album}", Modifier.padding(top = 4.u),
-                        style = dq(13.5f, D.soft, lh = 1.3f, align = TextAlign.Center), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    // Square art across a taller box: cropped left and right rather than letterboxed.
+                    AlbumArt(
+                        lib, t, ART_H,
+                        Modifier.align(Alignment.Center).graphicsLayer {
+                            val e = enter.value
+                            alpha = e
+                            scaleX = 1.04f - 0.04f * e; scaleY = scaleX
+                        },
                     )
                 }
             }
+            Column(
+                Modifier.fillMaxWidth().offset(y = 330.u).padding(horizontal = 24.u)
+                    .graphicsLayer { alpha = enter.value; translationY = (1f - enter.value) * 10f * uPx },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                BasicText(
+                    t.title.lowercase(), style = dq(30f, D.txt, track = -0.5f, lh = 1.15f, align = TextAlign.Center),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                BasicText(
+                    "${t.artist} · ${t.album}", Modifier.padding(top = 4.u),
+                    style = dq(13.5f, D.soft, lh = 1.3f, align = TextAlign.Center), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
-        Seek(app, Modifier.fillMaxWidth().offset(y = 418.u).padding(horizontal = 24.u))
+        Seek(app, Modifier.fillMaxWidth().offset(y = 436.u).padding(horizontal = 24.u))
         BasicText(
             npFormat(app, t),
-            Modifier.fillMaxWidth().offset(y = 470.u),
+            Modifier.fillMaxWidth().offset(y = 488.u),
             style = mt(11f, D.mute, 600, track = 1.2f, align = TextAlign.Center), maxLines = 1,
         )
-        Transport(app, Modifier.fillMaxWidth().offset(y = 506.u).padding(horizontal = 18.u))
+        Transport(app, Modifier.fillMaxWidth().offset(y = 522.u).padding(horizontal = 22.u))
     }
 }
 
@@ -178,7 +166,7 @@ private fun CoverSwipe(app: AppState, modifier: Modifier, content: @Composable (
     val scope = rememberCoroutineScope()
     Box(
         modifier
-            .graphicsLayer { translationX = dx.value * 0.6f; rotationZ = dx.value / uPx * 0.03f }
+            .graphicsLayer { translationX = dx.value * 0.45f }
             .pointerInput(Unit) {
                 val slop = 10f * uPx
                 awaitEachGesture {
@@ -219,15 +207,21 @@ private fun Transport(app: AppState, modifier: Modifier) {
     val shuffle = app.prefs.shuffle
     val repeat = app.prefs.repeat
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Ring(46f, Ico.Shuffle, if (shuffle) acc.color else D.soft, scale = 0.82f) { app.toggleShuffle() }
-        Ring(58f, Ico.Prev, D.txt) { app.press(Key.Prev) }
-        SonyPlay(app, 86f)
-        Ring(58f, Ico.Next, D.txt) { app.press(Key.Next) }
+        Press(50f, Ico.Shuffle, if (shuffle) acc.color else D.soft, 1.15f) { app.toggleShuffle() }
+        Press(64f, Ico.Prev, D.txt, 1.5f) { app.press(Key.Prev) }
+        SonyPlay(app, 86f, ring = false)
+        Press(64f, Ico.Next, D.txt, 1.5f) { app.press(Key.Next) }
         Box(contentAlignment = Alignment.Center) {
-            Ring(46f, Ico.Repeat, if (repeat != "Off") acc.color else D.soft, scale = 0.82f) { app.cycleRepeat() }
-            if (repeat == "One") BasicText("1", Modifier.offset(x = 11.u, y = 9.u), style = mt(9f, acc.color, 700))
+            Press(50f, Ico.Repeat, if (repeat != "Off") acc.color else D.soft, 1.15f) { app.cycleRepeat() }
+            if (repeat == "One") BasicText("1", Modifier.offset(x = 13.u, y = 11.u), style = mt(9f, acc.color, 700))
         }
     }
+}
+
+/** A plain glyph you can press: no circle around it, just the mark and room for a finger. */
+@Composable
+private fun Press(d: Float, g: Glyphs, color: Color, scale: Float, onTap: () -> Unit) {
+    Box(Modifier.size(d.u).tap(onTap), contentAlignment = Alignment.Center) { Icon(g, color, scale) }
 }
 
 // ------------------------------------------------------------------------------------ seek
