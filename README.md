@@ -22,7 +22,6 @@ Drift is the fourth sibling of [Wheelhouse](https://github.com/asphaltrun73/whee
 - **Now playing:** the artwork fills the top of the screen edge to edge and sinks into pitch black above the controls, with the song over it, the time bar, the format with its unit, and the marks themselves — shuffle, back, the Sony play/pause turn, forward, repeat. Throw the artwork sideways to change track; swipe in from an edge to leave
 - **Equalizer:** the response graph (drag a band), knobs for preamp, bass, treble, balance and width, presets as words, limiter and parametric switches
 - **Motion:** pages stack like cards (the one below drifts left and darkens); every scrolling page stretches as a whole — title, headings and rows — with a long, slow rubber band at top and bottom. Every duration comes from `Motion` in `ui/Design.kt`
-- **Volume:** a line of Drift's own at the right edge with the level above it, both in the accent; slide it to set the level
 - **Mini player:** pitch black, flush with the bottom edge, on every page but Now Playing. Drift draws no status bar of its own — Android's is one swipe down away
 
 Portrait only.
