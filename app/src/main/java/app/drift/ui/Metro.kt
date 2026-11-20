@@ -114,6 +114,8 @@ object Ico {
     val Search = Glyphs(15f, 15f, IconPart("M1.4 6a4.6 4.6 0 1 0 9.2 0a4.6 4.6 0 1 0 -9.2 0z", 1.8f), IconPart("M9.5 9.5L14 14", 1.8f))
     val List = Glyphs(18f, 14f, IconPart("M1 2h11M1 7h11M1 12h7M14 9v4.5M14 9l3 1.5", 1.6f))
     val Eq = Glyphs(18f, 14f, IconPart("M3 1v12M9 1v12M15 1v12", 1.4f), IconPart("M1 9h4M7 4h4M13 7h4", 2.6f))
+    /** The handle you drag a queue row by. */
+    val Grip = Glyphs(18f, 12f, IconPart("M1 2h16M1 6h16M1 10h16", 1.6f))
     val Album = Glyphs(16f, 16f, IconPart("M1.5 1.5h13v13h-13z", 1.6f), IconPart("M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z", 1.6f))
 }
 

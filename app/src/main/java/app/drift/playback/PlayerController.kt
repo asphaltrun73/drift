@@ -134,6 +134,19 @@ class PlayerController(private val context: Context) {
         return true
     }
 
+    /** Drag a song to a new place in the queue; the song playing keeps playing wherever it lands. */
+    fun move(from: Int, to: Int) {
+        val c = controller ?: return
+        if (from == to || from !in queue.indices || to !in queue.indices) return
+        val playing = current
+        c.moveMediaItem(from, to)
+        val list = queue.toMutableList()
+        list.add(to, list.removeAt(from))
+        queue = list
+        if (playing != null) list.indexOfFirst { it.id == playing.id }.takeIf { it >= 0 }?.let { index = it }
+        save()
+    }
+
     /** Play queue position [i] (the Queue list). */
     fun skipTo(i: Int) {
         val c = controller ?: return

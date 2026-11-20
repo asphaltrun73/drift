@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -83,19 +84,79 @@ private const val ART_H = 430f
 
 // ------------------------------------------------------------------------------------ page
 
+/** How far the song is pushed up when the queue is open. */
+private const val LIFT = 270f
+/** Where the queue starts once the page is all the way up. */
+private const val QUEUE_TOP = 348f
+
 @Composable
 fun NowPlayingPage(app: AppState) {
     val t = app.player.current ?: return
     val lib = app.library.library
     val uPx = with(LocalDensity.current) { 1.u.toPx() }
+    val scope = rememberCoroutineScope()
 
-    Box(Modifier.fillMaxSize().background(D.bg)) {
+    // Swipe up and the whole song slides up out of the way, the artwork fading as it goes, with the
+    // queue underneath. The lift is held as pixels so the drag can drive it straight.
+    val maxLift = LIFT * uPx
+    val lift = remember { Animatable(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(app.npQueue) {
+        if (dragging) return@LaunchedEffect
+        val to = if (app.npQueue) maxLift else 0f
+        if (lift.value != to) lift.animateTo(to, tween(Motion.PAGE_IN, easing = Glide))
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(D.bg).pointerInput(maxLift) {
+            val slop = 10f * uPx
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                // Once the queue is up, a drag that starts in it belongs to the list.
+                if (lift.value > 0f && down.position.y > (QUEUE_TOP - 24f) * uPx) return@awaitEachGesture
+                var dx = 0f
+                var dy = 0f
+                var locked = false
+                val from = lift.value
+                while (true) {
+                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!c.pressed) break
+                    dx += c.position.x - c.previousPosition.x
+                    dy += c.position.y - c.previousPosition.y
+                    if (!locked) {
+                        // Sideways belongs to the artwork: leave it alone.
+                        if (abs(dx) > slop && abs(dx) >= abs(dy)) return@awaitEachGesture
+                        if (abs(dy) > slop) { locked = true; dragging = true }
+                    }
+                    if (locked) {
+                        c.consume()
+                        scope.launch { lift.snapTo((from - dy).coerceIn(0f, maxLift)) }
+                    }
+                }
+                if (!locked) return@awaitEachGesture
+                dragging = false
+                val open = if (app.npQueue) lift.value > maxLift * 0.65f else lift.value > maxLift * 0.3f
+                app.npQueue = open
+                scope.launch { lift.animateTo(if (open) maxLift else 0f, tween(Motion.PAGE_IN, easing = Glide)) }
+            }
+        }
+    ) {
+        // The queue sits under everything else and comes up with the lift.
+        QueuePanel(app, lift, maxLift, uPx)
         // The artwork fills the top of the screen edge to edge and sinks into the black above the
         // buttons. Throw it sideways for the next song or the one before, as before.
         key(t.id) {
             val enter = remember { Animatable(0f) }
             LaunchedEffect(Unit) { enter.animateTo(1f, tween(Motion.PAGE_IN, easing = Glide)) }
-            CoverSwipe(app, Modifier.fillMaxWidth().height(ART_H.u)) {
+            CoverSwipe(
+                app,
+                Modifier.fillMaxWidth().height(ART_H.u).graphicsLayer {
+                    val p = if (maxLift > 0f) lift.value / maxLift else 0f
+                    translationY = -lift.value * 0.42f
+                    alpha = 1f - 0.72f * p
+                },
+            ) {
                 Box(
                     Modifier.fillMaxSize().clipToBounds().drawWithContent {
                         drawContent()
@@ -120,7 +181,10 @@ fun NowPlayingPage(app: AppState) {
             }
             Column(
                 Modifier.fillMaxWidth().offset(y = 330.u).padding(horizontal = 24.u)
-                    .graphicsLayer { alpha = enter.value; translationY = (1f - enter.value) * 10f * uPx },
+                    .graphicsLayer {
+                        alpha = enter.value
+                        translationY = (1f - enter.value) * 10f * uPx - lift.value
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 BasicText(
@@ -134,13 +198,122 @@ fun NowPlayingPage(app: AppState) {
             }
         }
 
-        Seek(app, Modifier.fillMaxWidth().offset(y = 436.u).padding(horizontal = 24.u))
+        Seek(
+            app,
+            Modifier.fillMaxWidth().offset(y = 436.u).graphicsLayer { translationY = -lift.value }
+                .padding(horizontal = 24.u),
+        )
         BasicText(
             npFormat(app, t),
-            Modifier.fillMaxWidth().offset(y = 488.u),
+            Modifier.fillMaxWidth().offset(y = 488.u).graphicsLayer { translationY = -lift.value },
             style = mt(11f, D.mute, 600, track = 1.2f, align = TextAlign.Center), maxLines = 1,
         )
-        Transport(app, Modifier.fillMaxWidth().offset(y = 522.u).padding(horizontal = 22.u))
+        Transport(
+            app,
+            Modifier.fillMaxWidth().offset(y = 522.u).graphicsLayer { translationY = -lift.value }
+                .padding(horizontal = 22.u),
+        )
+    }
+}
+
+// ------------------------------------------------------------------------------------ the queue
+
+/** One row of the queue, and how far a finger must travel to push a song past the next one. */
+private const val Q_ROW = 56f
+
+/**
+ * Everything queued up — whatever playlist, album or folder the music came from — in the space the
+ * song leaves when it is pushed up. Tap a row to jump to it; drag it by the handle on the right to
+ * move it, and the queue itself moves with it, song playing and all.
+ */
+@Composable
+private fun QueuePanel(app: AppState, lift: Animatable<Float, *>, maxLift: Float, uPx: Float) {
+    val queue = app.player.queue
+    if (queue.isEmpty()) return
+    val acc = accent()
+    val lib = app.library.library
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val rowPx = Q_ROW * uPx
+
+    // The song being dragged, by id, and how far it has been pulled from its place.
+    var dragId by remember { mutableStateOf<Long?>(null) }
+    var dragBy by remember { mutableFloatStateOf(0f) }
+
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            val p = if (maxLift > 0f) lift.value / maxLift else 0f
+            translationY = maxLift - lift.value
+            alpha = p
+        }
+    ) {
+        Kick("queue", Modifier.offset(x = 24.u, y = (QUEUE_TOP - 22f).u), color = acc.color)
+        BasicText(
+            "${app.player.index + 1} / ${queue.size}",
+            Modifier.align(Alignment.TopEnd).offset(x = (-24).u, y = (QUEUE_TOP - 22f).u),
+            style = mt(11f, D.mute, 600, track = 1f).copy(fontFeatureSettings = "tnum"), maxLines = 1,
+        )
+        androidx.compose.foundation.lazy.LazyColumn(
+            Modifier.fillMaxSize().padding(top = QUEUE_TOP.u),
+            state = state,
+        ) {
+            items(queue.size, key = { queue[it].id }) { i ->
+                val track = queue[i]
+                val held = dragId == track.id
+                Row(
+                    Modifier.fillMaxWidth().height(Q_ROW.u)
+                        .graphicsLayer {
+                            if (held) { translationY = dragBy; scaleX = 1.02f; scaleY = 1.02f; shadowElevation = 8f }
+                        }
+                        .tap { app.player.skipTo(i) }
+                        .padding(start = 24.u, end = 14.u),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.u),
+                ) {
+                    AlbumArt(lib, track, 38f, Modifier.clip(RoundedCornerShape(6.u)))
+                    Column(Modifier.weight(1f)) {
+                        BasicText(
+                            track.title,
+                            style = dq(15f, if (i == app.player.index) acc.color else D.txt, lh = 1.2f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        BasicText(
+                            track.artist, style = dq(11.5f, D.mute, lh = 1.25f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    // The handle: drag it and the song travels, one place per row height.
+                    Box(
+                        Modifier.size(44.u).pointerInput(queue.size, rowPx) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                if (Hold.refuse()) return@awaitEachGesture
+                                down.consume()
+                                var at = app.player.queue.indexOfFirst { it.id == track.id }
+                                if (at < 0) return@awaitEachGesture
+                                dragId = track.id
+                                dragBy = 0f
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!c.pressed) break
+                                    c.consume()
+                                    dragBy += c.position.y - c.previousPosition.y
+                                    while (dragBy > rowPx / 2f && at < app.player.queue.lastIndex) {
+                                        app.player.move(at, at + 1); at++; dragBy -= rowPx
+                                    }
+                                    while (dragBy < -rowPx / 2f && at > 0) {
+                                        app.player.move(at, at - 1); at--; dragBy += rowPx
+                                    }
+                                }
+                                dragId = null
+                                dragBy = 0f
+                            }
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Ico.Grip, if (held) acc.color else D.off, 1f) }
+                }
+            }
+        }
     }
 }
 

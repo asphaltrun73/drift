@@ -222,6 +222,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         if (ask != null) { ask = null; return true }
         if (sheet != null) { sheet = null; return true }
         if (jumpOpen) { jumpOpen = false; return true }
+        if (npOpen && npQueue) { npQueue = false; return true }
         // Leaving an album cover flow turned into: no slide, the cover turns back instead.
         val top = nav.top
         if (top is AlbumScreen && top.fromCover) {
@@ -311,6 +312,9 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     }
 
     fun closeNowPlaying() { if (npOpen) nav.pop() }
+
+    /** Now Playing is pushed up and the queue is showing underneath it. */
+    var npQueue by mutableStateOf(false)
 
     /** A page opened from Now Playing goes on top of it; Back returns to Now Playing. */
     private fun fromNowPlaying(s: app.drift.nav.Screen) = open(s)
