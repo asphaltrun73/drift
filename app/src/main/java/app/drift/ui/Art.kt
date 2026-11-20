@@ -43,6 +43,12 @@ object ArtCache {
 
     fun peek(albumId: Long, px: Int): ImageBitmap? = mem.get(key(albumId, px))
 
+    /** Any size of this album's art that is already decoded, whatever size was asked for. */
+    fun peekAny(albumId: Long): ImageBitmap? {
+        val prefix = "${albumId}_"
+        return mem.snapshot().entries.firstOrNull { it.key.startsWith(prefix) }?.value
+    }
+
     suspend fun load(context: Context, lib: Library, track: Track, px: Int): ImageBitmap? {
         val k = key(track.albumId, px)
         mem.get(k)?.let { return it }

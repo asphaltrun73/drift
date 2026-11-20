@@ -20,6 +20,8 @@ class Prefs(context: Context) {
     var askedAccess by bool("asked_access", false)
     /** React to the A306's HOLD slider. Turn off in whichever player isn't in use. */
     var holdSwitch by bool(HOLD_SWITCH, false)
+    /** Where Now Playing takes its accent from: see ArtAccent.modes ("loud" is the cover's own colour). */
+    var npAccent by string("np_accent", "loud")
     /** Recently played album ids, newest first, comma-separated (the hub's history tiles). */
     var history by string("history", "")
 

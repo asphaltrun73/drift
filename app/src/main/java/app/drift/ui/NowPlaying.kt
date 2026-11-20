@@ -71,6 +71,9 @@ import app.drift.longFormat
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
 
 /*
  * Now Playing, as the mockup draws it (docs/mockup/drift.html, `.npv`): the album and the ones
@@ -89,9 +92,33 @@ private const val LIFT = 270f
 /** Where the queue starts once the page is all the way up. */
 private const val QUEUE_TOP = 348f
 
+/**
+ * Now Playing wears the cover's own colour: everything accented on this page — the bar, the marks
+ * that are on, the queue — follows the artwork, and changes with the song. The colour is read off a
+ * 48-pixel copy of the cover off the main thread and remembered per album, so nothing is computed
+ * while drawing; the change itself is a fade, so songs don't snap from one colour to the next.
+ */
 @Composable
 fun NowPlayingPage(app: AppState) {
     val t = app.player.current ?: return
+    val lib = app.library.library
+    val ctx = LocalContext.current
+    val chosen = accent()
+    val mode = app.prefs.npAccent
+    var shades by remember { mutableStateOf<ArtAccent.Shades?>(null) }
+    // Nothing is read from the artwork at all when the chosen accent is what is wanted.
+    LaunchedEffect(t.albumId, mode) {
+        shades = if (mode == ArtAccent.FIXED) null else ArtAccent.of(ctx, lib, t)
+    }
+    val target = shades?.let { ArtAccent.shade(it, mode) } ?: chosen.color
+    val colour by animateColorAsState(target, tween(Motion.PAGE_IN, easing = Glide), label = "artAccent")
+    val accentOfArt = remember(colour) { Accent("art", "art", colour, inkOn(colour)) }
+
+    CompositionLocalProvider(LocalAccent provides accentOfArt) { NowPlayingBody(app, t) }
+}
+
+@Composable
+private fun NowPlayingBody(app: AppState, t: Track) {
     val lib = app.library.library
     val uPx = with(LocalDensity.current) { 1.u.toPx() }
     val scope = rememberCoroutineScope()

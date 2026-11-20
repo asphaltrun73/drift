@@ -355,6 +355,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     fun settingsItems(): List<Item> = listOf(
         Item("equalizer", if (eq.enabled) eq.preset.lowercase() else "off", chevron = true) { openEq() },
         Item("sony sound", sonySummary(), chevron = true) { openList(sonyMenu()) },
+        Item("now playing colour", app.drift.ui.ArtAccent.modeName(prefs.npAccent), chevron = true) { openList(npColourMenu()) },
         Item("shuffle", onOff(prefs.shuffle), toggle = prefs.shuffle) { toggleShuffle() },
         Item("repeat", when (prefs.repeat) { "All" -> "repeat all"; "One" -> "repeat one"; else -> "off" }) { cycleRepeat() },
         Item("hold switch", onOff(prefs.holdSwitch), chevron = true) { openList(holdMenu()) },
@@ -363,6 +364,13 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         Item("refresh library", "read the music folders again") { library.refresh(); app.drift.ui.ArtCache.clearMisses(); showToast("Refreshing library") },
         Item("about", versionName, chevron = true) { openList(aboutMenu()) },
     )
+
+    /** Where Now Playing takes its accent from, song by song. */
+    private fun npColourMenu(): ListScreen = ListScreen("now playing colour") {
+        app.drift.ui.ArtAccent.modes.map { (key, name) ->
+            Item(name, check = prefs.npAccent == key) { prefs.npAccent = key }
+        }
+    }
 
     private fun aboutMenu(): ListScreen = ListScreen("About") {
         listOf(
