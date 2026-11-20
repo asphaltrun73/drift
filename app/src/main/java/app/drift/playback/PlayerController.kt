@@ -50,9 +50,6 @@ class PlayerController(private val context: Context) {
     /** Called once, when the library is ready, to restore the last session (paused). */
     private var pendingRestore: Library? = null
 
-    /** Set by [app.drift.AppState]: the music volume changed, whoever changed it. */
-    var onVolume: () -> Unit = {}
-
     fun connect(onReady: () -> Unit = {}) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
@@ -61,9 +58,6 @@ class PlayerController(private val context: Context) {
             controller = c
             c.addListener(object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) = sync(player)
-                // The one callback that fires whoever changed the level — including the A306's own
-                // volume keys, which never reach the app as key events.
-                override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) { onVolume() }
             })
             if (c.mediaItemCount > 0) adoptFromPlayer(c) else pendingRestore?.let { restore(it) }
             onReady()
@@ -186,29 +180,6 @@ class PlayerController(private val context: Context) {
             index = at
         }
         save()
-    }
-
-    // ---------------------------------------------------------------- volume (system music stream)
-
-    val maxVolume: Int get() = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-    val volume: Int get() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-
-    /** Straight to a level (the volume bar being dragged). */
-    fun setVolume(level: Int) {
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, level.coerceIn(0, maxVolume), 0)
-    }
-
-    /** One step, with no system UI of any kind: Drift draws the level itself. */
-    fun stepVolume(dir: Int) {
-        setVolume(volume + dir)
-    }
-
-    /**
-     * Only for the safe-listening limit: Android refuses to raise the level past it until the user
-     * confirms, and that confirmation is its own dialog, which only appears with FLAG_SHOW_UI.
-     */
-    fun askLoud() {
-        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
     }
 
     // ---------------------------------------------------------------- state sync & persistence

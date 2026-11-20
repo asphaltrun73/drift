@@ -84,8 +84,6 @@ fun DriftApp(app: AppState) {
             MiniPlayer(app, Modifier.align(Alignment.BottomCenter))
             SheetView(app)
             AskView(app)
-            VolumeTouch(app, Modifier.align(Alignment.CenterEnd))
-            VolumeBar(app, Modifier.align(Alignment.CenterEnd))
             HoldLock(Modifier.align(Alignment.Center))
             Toast(app.toast, Modifier.align(Alignment.BottomCenter).padding(bottom = 90.u))
         }
