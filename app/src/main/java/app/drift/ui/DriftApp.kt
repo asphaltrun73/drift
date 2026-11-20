@@ -82,8 +82,6 @@ fun DriftApp(app: AppState) {
             // status bar is one swipe down away when it is wanted.
             Pages(app, Modifier.fillMaxSize())
             MiniPlayer(app, Modifier.align(Alignment.BottomCenter))
-            ControlHandle(app, Modifier.align(Alignment.TopEnd).padding(end = 4.u, top = 6.u))
-            ControlPanel(app)
             SheetView(app)
             AskView(app)
             HoldLock(Modifier.align(Alignment.Center))
