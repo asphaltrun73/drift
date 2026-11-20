@@ -208,9 +208,9 @@ private fun Transport(app: AppState, modifier: Modifier) {
     val repeat = app.prefs.repeat
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Press(50f, Ico.Shuffle, if (shuffle) acc.color else D.soft, 1.15f) { app.toggleShuffle() }
-        Press(64f, Ico.Prev, D.txt, 1.5f) { app.press(Key.Prev) }
-        SonyPlay(app, 86f, ring = false)
-        Press(64f, Ico.Next, D.txt, 1.5f) { app.press(Key.Next) }
+        // No skip buttons: throwing the artwork sideways does that, so the space either side of the
+        // play mark is left open.
+        SonyPlay(app, 86f, acc.color, ring = false)
         Box(contentAlignment = Alignment.Center) {
             Press(50f, Ico.Repeat, if (repeat != "Off") acc.color else D.soft, 1.15f) { app.cycleRepeat() }
             if (repeat == "One") BasicText("1", Modifier.offset(x = 13.u, y = 11.u), style = mt(9f, acc.color, 700))
