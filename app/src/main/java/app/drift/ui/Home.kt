@@ -157,9 +157,7 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
                 // Cover flow always carries the accent: it is the one way in that shows the music
                 // itself rather than a list of it.
                 Word("cover flow", null, lit = true) { app.openCover() },
-                Word("playlists", app.playlists(lib).size.takeIf { it > 0 }?.toString()) {
-                    app.openEntries(EntriesScreen("playlists") { app.playlistEntries() })
-                },
+                Word("playlists", app.playlists(lib).size.takeIf { it > 0 }?.toString()) { app.openPlaylistFlow() },
                 Word("folders", null) { app.openEntries(EntriesScreen("folders") { app.folderEntries() }) },
                 Word("my list", app.lists.size(UserLists.MY_LIST).takeIf { it > 0 }?.toString()) {
                     app.openUserList(UserLists.MY_LIST)

@@ -1,0 +1,95 @@
+package app.drift
+
+import android.net.Uri
+import app.drift.data.Covers
+import app.drift.data.Track
+import app.drift.data.UserLists
+import app.drift.nav.Glyph
+import app.drift.nav.Item
+import app.drift.nav.ListScreen
+import app.drift.ui.FlowCard
+
+/*
+ * What cover flow stands in its row: albums, or playlists.
+ *
+ * A playlist wears the cover most of its songs come from, unless a cover has been chosen for it —
+ * one of the albums inside it, or a picture from the device (see [Covers]).
+ */
+
+fun AppState.albumCards(): List<FlowCard> = library.library.albums.map { al ->
+    FlowCard(key = al.id, art = al.cover, image = null, title = al.title, sub = al.artist) {
+        openAlbumFromCover(al)
+    }
+}
+
+fun AppState.playlistCards(): List<FlowCard> {
+    val lib = library.library
+    covers.version.intValue          // rebuild when a cover is chosen
+    lists.version.intValue           // …or when a list made here changes
+    val mine = lists.names.map { name -> name to listSongs(name) }
+    val rest = playlists(lib).map { it.first to it.second }
+    return (mine + rest).mapIndexed { i, (name, songs) ->
+        val (art, image) = playlistCover(name, songs)
+        FlowCard(
+            key = name.hashCode().toLong() * 31 + i,
+            art = art,
+            image = image,
+            title = name,
+            sub = if (songs.isEmpty()) "empty" else "${songs.size} song" + if (songs.size == 1) "" else "s",
+            onLong = { coverSheet(name, songs) },
+        ) {
+            if (lists.exists(name)) openUserList(name) else openList(songList(name, songs, showTime = true))
+        }
+    }
+}
+
+/** The picture a playlist shows: the one chosen for it, or the album most of its songs come from. */
+fun AppState.playlistCover(name: String, songs: List<Track>): Pair<Track?, Uri?> {
+    val chosen = covers.get(name)
+    if (chosen != null) {
+        if (chosen.startsWith("uri:")) return null to Uri.parse(chosen.removePrefix("uri:"))
+        if (chosen.startsWith("album:")) {
+            val id = chosen.removePrefix("album:").toLongOrNull()
+            library.library.albumById[id]?.let { return it.cover to null }
+        }
+    }
+    val common = songs.groupingBy { it.albumId }.eachCount().maxByOrNull { it.value }?.key
+    return (songs.firstOrNull { it.albumId == common } ?: songs.firstOrNull()) to null
+}
+
+/** Holding a playlist in cover flow: what it wears. */
+fun AppState.coverSheet(name: String, songs: List<Track>) {
+    if (app.drift.hold.Hold.refuse()) return
+    sheet = Sheet(
+        name, "its cover",
+        buildList {
+            add(SheetRow("pick a picture…", "anything on the device", accent = true) { pickCover(name) })
+            if (songs.isNotEmpty()) add(SheetRow("choose from its songs") { openList(coverFromSongs(name, songs)) })
+            if (covers.get(name) != null) add(SheetRow("back to the automatic cover") { covers.set(name, null) })
+            if (name == UserLists.MY_LIST || lists.exists(name)) {
+                add(SheetRow("rename or empty it…") { listSheet(name) })
+            }
+        },
+    )
+}
+
+/** The albums inside a playlist, to pick one of their covers. */
+private fun AppState.coverFromSongs(name: String, songs: List<Track>): ListScreen = ListScreen("its cover") {
+    val lib = library.library
+    songs.map { it.albumId }.distinct().mapNotNull { id -> lib.albumById[id] }.map { al ->
+        Item(al.title, al.artist, art = al.cover, glyph = Glyph.Card, check = covers.get(name) == Covers.album(al.id)) {
+            covers.set(name, Covers.album(al.id))
+            showToast("Cover set")
+            back()
+        }
+    }.ifEmpty { listOf(Item("no covers in this playlist", info = true)) }
+}
+
+/** Android's photo picker, then the choice is kept for good. */
+private fun AppState.pickCover(name: String) {
+    pickImage { uri ->
+        if (uri == null) return@pickImage
+        covers.set(name, Covers.image(uri.toString()))
+        showToast("Cover set")
+    }
+}

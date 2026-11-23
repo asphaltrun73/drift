@@ -101,6 +101,12 @@ class AppState(context: Context, private val scope: CoroutineScope) {
 
     val accent: Accent get() = Accents.byKey(prefs.accent)
 
+    /** Pictures chosen for playlists in cover flow. */
+    val covers = app.drift.data.Covers(context)
+
+    /** Set by the activity: Android’s photo picker, for a playlist’s cover. */
+    var pickImage: ((android.net.Uri?) -> Unit) -> Unit = {}
+
     /** Playlists made here, including "my list" (see [UserLists]). */
     val lists = app.drift.data.UserLists(context)
 
@@ -182,6 +188,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
 
     fun openPivot(p: Pivot) = open(PivotScreen(p))
     fun openCover() = open(app.drift.nav.CoverScreen())
+    fun openPlaylistFlow() = open(app.drift.nav.CoverScreen(playlists = true))
 
     /**
      * The album a cover flew into: it goes up with no slide of its own, because the cover turning

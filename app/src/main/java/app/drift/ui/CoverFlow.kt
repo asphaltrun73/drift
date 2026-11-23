@@ -58,7 +58,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
+import app.drift.albumCards
+import app.drift.askNewList
 import app.drift.albumFormat
+import app.drift.playlistCards
 import app.drift.nav.AlbumScreen
 
 /*
@@ -76,15 +79,31 @@ private const val FLY_MS = 560
 private val FlyEase = CubicBezierEasing(0.55f, 0f, 0.85f, 0.35f)
 private val FlyBack = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
+/** One card standing in the row: what it shows, and what happens when it is tapped or held. */
+class FlowCard(
+    val key: Long,
+    val art: app.drift.data.Track?,
+    val image: android.net.Uri?,
+    val title: String,
+    val sub: String,
+    val onLong: (() -> Unit)? = null,
+    val onOpen: () -> Unit,
+)
+
 @Composable
 fun CoverPage(app: AppState, sc: CoverScreen) {
-    val albums = app.library.library.albums
-    if (albums.isEmpty()) {
+    val cards = if (sc.playlists) app.playlistCards() else app.albumCards()
+    if (cards.isEmpty()) {
         Box(Modifier.fillMaxSize().background(D.bg), contentAlignment = Alignment.Center) {
-            BasicText("no albums yet", style = dq(22f, D.mute))
+            BasicText(if (sc.playlists) "no playlists yet" else "no albums yet", style = dq(22f, D.mute))
         }
         return
     }
+    CoverFlowBody(app, sc, cards)
+}
+
+@Composable
+private fun CoverFlowBody(app: AppState, sc: CoverScreen, albums: List<FlowCard>) {
     val acc = accent()
     val scope = rememberCoroutineScope()
     // Coming back, the page starts where the flight ended — the cover turned over and filling the
@@ -147,6 +166,8 @@ fun CoverPage(app: AppState, sc: CoverScreen) {
                     val vt = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
                     val p0 = sc.pos
                     var moved = false
+                    var held = false
+                    val downAt = down.uptimeMillis
                     while (true) {
                         val ev = awaitPointerEvent()
                         val c = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -155,6 +176,7 @@ fun CoverPage(app: AppState, sc: CoverScreen) {
                         vt.addPosition(c.uptimeMillis, c.position)
                         val dx = c.position.x - down.position.x
                         if (!moved && abs(dx) > slop) moved = true
+                        if (!moved && c.uptimeMillis - downAt > 420) held = true
                         if (moved) {
                             c.consume()
                             val p = (p0 - dx / step).coerceIn(-0.4f, albums.lastIndex + 0.4f)
@@ -172,6 +194,7 @@ fun CoverPage(app: AppState, sc: CoverScreen) {
                     val front = sc.pos.roundToInt()
                     val i = if (abs(x) <= w / 2f && abs(y) <= w / 2f) front
                     else (front + sign(x).toInt() * (1 + max(0f, (abs(x) - w / 2f) / (gap * w)).toInt())).coerceIn(0, albums.lastIndex)
+                    if (held && i == front) { albums[i].onLong?.invoke(); return@awaitEachGesture }
                     if (i == front && abs(sc.pos - front) < 0.05f && abs(y) <= w / 2f) {
                         flyIndex = i
                         sc.flewInto = i
@@ -181,7 +204,7 @@ fun CoverPage(app: AppState, sc: CoverScreen) {
                             fly.animateTo(1f, tween(FLY_MS, easing = FlyEase))
                             // The cover is edge-on black and filling the screen: the album's page
                             // takes over from there with no slide of its own.
-                            app.openAlbumFromCover(albums[i])
+                            albums[i].onOpen()
                         }
                     } else target.floatValue = i.toFloat()
                 }
@@ -190,7 +213,7 @@ fun CoverPage(app: AppState, sc: CoverScreen) {
             // Far covers first, the front one last (on top); the order only changes with the centre.
             val visible = (max(0, centre - 7)..min(albums.lastIndex, centre + 7)).sortedByDescending { abs(it - centre) }
             for (i in visible) {
-                key(albums[i].id) {
+                key(albums[i].key) {
                     Box(
                         Modifier
                             .offset { IntOffset((cx - w / 2f).roundToInt(), (cy - w / 2f).roundToInt()) }
@@ -225,13 +248,24 @@ fun CoverPage(app: AppState, sc: CoverScreen) {
                                 transformOrigin = TransformOrigin.Center
                             }
                     ) {
-                        CoverCard(app, i, w / uPx) { i == flyIndex && fly.value > 0.6f }
+                        CoverCard(app, albums[i], w / uPx) { i == flyIndex && fly.value > 0.6f }
                     }
                 }
             }
         }
 
-        // The album under the finger, in Drift's words.
+        // Making one: the list page is still under music, but this is where playlists live now.
+        if (sc.playlists) {
+            Kick(
+                "new playlist",
+                Modifier.align(Alignment.TopStart).padding(start = 22.u, top = 26.u)
+                    .graphicsLayer { alpha = others.value }
+                    .tap { app.askNewList() },
+                color = acc.color,
+            )
+        }
+
+        // What the card in front is, in Drift's words.
         val al = albums[centre]
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 20.u, end = 20.u, bottom = 100.u)
@@ -243,7 +277,7 @@ fun CoverPage(app: AppState, sc: CoverScreen) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             BasicText(
-                al.artist, Modifier.padding(top = 3.u), style = dq(13.5f, D.mute, lh = 1.3f, align = TextAlign.Center),
+                al.sub, Modifier.padding(top = 3.u), style = dq(13.5f, D.mute, lh = 1.3f, align = TextAlign.Center),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             BasicText(
@@ -332,13 +366,19 @@ fun CoverAlbumPage(app: AppState, sc: AlbumScreen) {
     }
 }
 
+/** A card's face: the cover of one of its songs, or the picture chosen for it. */
+@Composable
+private fun Face(lib: app.drift.data.Library, card: FlowCard, sizeU: Float, modifier: Modifier = Modifier) {
+    val image = card.image
+    if (image != null) ImageArt(image, sizeU, modifier) else AlbumArt(lib, card.art, sizeU, modifier)
+}
+
 /** One cover with its reflection; once it has turned past edge-on, its black back shows. */
 @Composable
-private fun CoverCard(app: AppState, i: Int, sizeU: Float, turned: () -> Boolean) {
+private fun CoverCard(app: AppState, card: FlowCard, sizeU: Float, turned: () -> Boolean) {
     val lib = app.library.library
-    val al = lib.albums[i]
     Box(Modifier.fillMaxSize()) {
-        AlbumArt(lib, al.cover, sizeU, Modifier.clip(RoundedCornerShape(3.u)))
+        Face(lib, card, sizeU, Modifier.clip(RoundedCornerShape(3.u)))
         // The floor: the bottom of the cover mirrored at 28 %, fading away from it.
         Box(
             Modifier.offset(y = sizeU.u).size(sizeU.u, (sizeU * 0.38f).u).clipToBounds()
@@ -348,7 +388,7 @@ private fun CoverCard(app: AppState, i: Int, sizeU: Float, turned: () -> Boolean
                     drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.8f to Color.Black, startY = 0f, endY = size.height))
                 }
         ) {
-            AlbumArt(lib, al.cover, sizeU, Modifier.graphicsLayer { scaleY = -1f })
+            Face(lib, card, sizeU, Modifier.graphicsLayer { scaleY = -1f })
         }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (turned()) 1f else 0f }.background(Color.Black))
     }

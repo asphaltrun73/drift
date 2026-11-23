@@ -121,7 +121,7 @@ class PivotScreen(start: Pivot) : Screen("music") {
 }
 
 /** Cover flow: the albums in a row, turned away from the front. [pos] is the album in front, fractional. */
-class CoverScreen : Screen("cover flow") {
+class CoverScreen(val playlists: Boolean = false) : Screen(if (playlists) "playlists" else "cover flow") {
     var pos by androidx.compose.runtime.mutableFloatStateOf(0f)
     /** The album the front cover flew into, while its page is up: the way back zooms into it again. */
     var flewInto by mutableIntStateOf(-1)

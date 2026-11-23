@@ -64,6 +64,25 @@ class MainActivity : ComponentActivity() {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
             }
         }
+        // A picture for a playlist's cover. Android's photo picker needs no permission of its own,
+        // and the grant it hands back is kept, so the cover still loads on the next launch.
+        var onPicked: ((Uri?) -> Unit)? = null
+        val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) {
+                runCatching {
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            onPicked?.invoke(uri)
+            onPicked = null
+        }
+        app.pickImage = { done ->
+            onPicked = done
+            picker.launch(
+                androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }
+
         if (app.library.hasPermission()) app.library.refresh() else app.requestAccess()
         if (intent?.action == NowTile.OPEN_NOW_PLAYING) app.openNowPlayingWhenReady()
         importFrom(intent)

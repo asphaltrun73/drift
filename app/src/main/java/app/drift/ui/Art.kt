@@ -49,6 +49,22 @@ object ArtCache {
         return mem.snapshot().entries.firstOrNull { it.key.startsWith(prefix) }?.value
     }
 
+    /** A picture of the user's own (a playlist's chosen cover), decoded and cached the same way. */
+    suspend fun loadImage(context: Context, uri: android.net.Uri, px: Int): ImageBitmap? {
+        val k = "u${uri}_$px"
+        mem.get(k)?.let { return it }
+        synchronized(missing) { if (k in missing) return null }
+        return gate.withPermit {
+            withContext(Dispatchers.IO) {
+                mem.get(k) ?: runCatching { context.contentResolver.loadThumbnail(uri, Size(px, px), null) }
+                    .getOrNull()
+                    ?.let { centerCrop(it, px).asImageBitmap() }
+                    ?.also { mem.put(k, it) }
+                ?: null.also { synchronized(missing) { missing += k } }
+            }
+        }
+    }
+
     suspend fun load(context: Context, lib: Library, track: Track, px: Int): ImageBitmap? {
         val k = key(track.albumId, px)
         mem.get(k)?.let { return it }
@@ -85,6 +101,20 @@ object ArtCache {
         val y = (src.height - side) / 2
         val cropped = if (side == src.width && side == src.height) src else Bitmap.createBitmap(src, x, y, side, side)
         return if (side == px) cropped else Bitmap.createScaledBitmap(cropped, px, px, true)
+    }
+}
+
+/** A picture chosen by hand, drawn square like a cover. */
+@Composable
+fun ImageArt(uri: android.net.Uri, sizeU: Float, modifier: Modifier = Modifier) {
+    val skin = LocalSkin.current
+    val px = with(LocalDensity.current) { sizeU.u.toPx() }.roundToInt().coerceAtLeast(16)
+    val ctx = LocalContext.current
+    val img by produceState<ImageBitmap?>(null, uri, px) { value = ArtCache.loadImage(ctx, uri, px) }
+    Canvas(modifier.size(sizeU.u)) {
+        val i = img
+        if (i != null) drawImage(i, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), dstOffset = IntOffset.Zero)
+        else drawRect(skin.track)
     }
 }
 
