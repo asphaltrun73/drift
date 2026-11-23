@@ -47,6 +47,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import app.drift.AppState
+import app.drift.data.Quality
 import app.drift.Entry
 import app.drift.nav.Pivot
 import app.drift.nav.PivotScreen
@@ -71,7 +72,7 @@ fun PivotPage(app: AppState, sc: PivotScreen) {
     val lib = app.library.library
     val status = app.library.status
     val item = sc.item
-    val entries = remember(item, lib, status, app.ratings.version.intValue) { app.pivotEntries(item) }
+    val entries = remember(item, lib, status, app.quality, app.ratings.version.intValue) { app.pivotEntries(item) }
     val grid = sc.scrolls.getValue(item)
     val scope = rememberCoroutineScope()
 
@@ -110,8 +111,13 @@ fun PivotPage(app: AppState, sc: PivotScreen) {
                 )
             }
         }
-        // Search had no way in at all until now: the same button the playlists wear.
-        Box(Modifier.align(Alignment.TopEnd).padding(end = 16.u, top = 18.u)) {
+        // Search had no way in at all until now: the same button the playlists wear, and beside it
+        // the quality filter, which lights up while the shelves are narrowed.
+        Row(
+            Modifier.align(Alignment.TopEnd).padding(end = 16.u, top = 18.u),
+            horizontalArrangement = Arrangement.spacedBy(8.u),
+        ) {
+            Pill(app.quality.short, null, primary = app.quality != Quality.All) { app.qualitySheet() }
             Pill("Search", Ico.Search, primary = false, iconScale = 0.9f) { app.openSearch() }
         }
         Box(

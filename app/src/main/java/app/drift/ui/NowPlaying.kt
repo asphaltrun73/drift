@@ -69,6 +69,7 @@ import app.drift.data.Track
 import app.drift.duration
 import app.drift.hold.Hold
 import app.drift.longFormat
+import app.drift.playback.OutputStatus
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -231,11 +232,26 @@ private fun NowPlayingBody(app: AppState, t: Track) {
             Modifier.fillMaxWidth().offset(y = 436.u).graphicsLayer { translationY = -lift.value }
                 .padding(horizontal = 24.u),
         )
-        BasicText(
-            npFormat(app, t),
+        Column(
             Modifier.fillMaxWidth().offset(y = 488.u).graphicsLayer { translationY = -lift.value },
-            style = mt(11f, D.mute, 600, track = 1.2f, align = TextAlign.Center), maxLines = 1,
-        )
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            BasicText(
+                npFormat(app, t),
+                Modifier.fillMaxWidth(),
+                style = mt(11f, D.mute, 600, track = 1.2f, align = TextAlign.Center), maxLines = 1,
+            )
+            // What the hardware is actually being handed, which is not always what the file holds.
+            val out = Output.of(app, t)
+            if (out != null) {
+                BasicText(
+                    out.text,
+                    Modifier.fillMaxWidth().padding(top = 3.u),
+                    style = mt(9f, if (out.clean) accent().color else D.off, 600, track = 1.4f, align = TextAlign.Center),
+                    maxLines = 1,
+                )
+            }
+        }
         Transport(
             app,
             Modifier.fillMaxWidth().offset(y = 522.u).graphicsLayer { translationY = -lift.value }
@@ -395,6 +411,31 @@ private fun QueuePanel(app: AppState, lift: Animatable<Float, *>, maxLift: Float
                 }
             }
         }
+    }
+}
+
+/**
+ * What the DAC is being handed right now: the hi-res direct path at the file's own rate, or
+ * Android's mixer, which resamples. [clean] is the first of those, and the only one worth lighting.
+ */
+private class Output(val text: String, val clean: Boolean) {
+    companion object {
+        fun of(app: AppState, t: Track): Output? {
+            val o = OutputStatus
+            if (o.sampleRate == 0) return null
+            val file = app.library.streamInfo[t.id]
+            val khz = khz(o.sampleRate)
+            val bits = file?.bits
+            val resampled = file != null && file.sampleRate != o.sampleRate
+            return if (o.direct && !resampled) {
+                Output("DIRECT · $khz kHz" + if (bits != null) " · $bits-bit" else "", true)
+            } else {
+                Output("MIXER · $khz kHz" + if (resampled) " · RESAMPLED" else "", false)
+            }
+        }
+
+        private fun khz(rate: Int) =
+            (rate / 1000.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it) }
     }
 }
 

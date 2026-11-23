@@ -1,6 +1,7 @@
 package app.drift
 
 import android.net.Uri
+import app.drift.data.Quality
 import app.drift.data.Covers
 import app.drift.data.Track
 import app.drift.data.UserLists
@@ -16,7 +17,9 @@ import app.drift.ui.FlowCard
  * one of the albums inside it, or a picture from the device (see [Covers]).
  */
 
-fun AppState.albumCards(): List<FlowCard> = library.library.albums.map { al ->
+fun AppState.albumCards(): List<FlowCard> = library.library.albums
+    .filter { al -> quality == Quality.All || al.tracks.any { keeps(it) } }
+    .map { al ->
     FlowCard(key = al.id, art = al.cover, image = null, title = al.title, sub = al.artist) {
         openAlbumFromCover(al)
     }

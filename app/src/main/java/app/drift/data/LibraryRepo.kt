@@ -364,6 +364,26 @@ fun formatLabel(t: Track, info: StreamInfo?): String {
 fun isLossless(t: Track): Boolean = t.isFlac || t.ext == "wav" || t.ext == "aif" || t.ext == "aiff" ||
     t.ext == "dsf" || t.ext == "dff" || t.ext == "ape" || (t.ext == "m4a" && t.bitrate >= 500_000)
 
+/**
+ * What a library can be narrowed to, for the two questions worth asking of a collection: what is
+ * better than CD, and what is lossy and wants re-ripping.
+ */
+enum class Quality(val short: String, val label: String, val sub: String) {
+    All("quality", "everything", "no filter"),
+    HiRes("hi-res", "above CD quality", "24-bit, or faster than 48 kHz"),
+    Lossless("lossless", "lossless", "FLAC, WAV, AIFF, ALAC, DSD"),
+    CD("CD", "CD quality", "lossless, 16-bit, 44.1 or 48 kHz"),
+    Lossy("lossy", "lossy", "MP3 and AAC — the ones to re-rip"),
+}
+
+fun Quality.keeps(t: Track, info: StreamInfo?): Boolean = when (this) {
+    Quality.All -> true
+    Quality.HiRes -> isHiRes(t, info)
+    Quality.Lossless -> isLossless(t)
+    Quality.CD -> isLossless(t) && !isHiRes(t, info)
+    Quality.Lossy -> !isLossless(t)
+}
+
 /** Hi-res = more than CD quality: FLAC above 16-bit or 48 kHz, ALAC at high bitrates, DSD. */
 fun isHiRes(t: Track, info: StreamInfo?): Boolean = when {
     info != null -> info.bits > 16 || info.sampleRate > 48_000

@@ -1,5 +1,6 @@
 package app.drift
 
+import app.drift.data.Quality
 import app.drift.data.Album
 import app.drift.data.Folder
 import app.drift.data.Genre
@@ -67,23 +68,33 @@ private fun AppState.libraryState(): List<Entry>? = when (library.status) {
 fun AppState.pivotEntries(p: Pivot): List<Entry> {
     libraryState()?.let { return it }
     val lib = library.library
+    // The quality filter: an album stays as long as one of its songs still qualifies.
+    val albums = if (quality == Quality.All) lib.albums else lib.albums.filter { al -> al.tracks.any { keeps(it) } }
+    val songs = if (quality == Quality.All) lib.songs else lib.songs.filter { keeps(it) }
     return when (p) {
         Pivot.Albums -> {
             // Two copies of one album (a FLAC rip and an MP3 one) each say what they are.
-            val twice = lib.albums.groupingBy { it.title.lowercase() + '\u0000' + it.artist.lowercase() }.eachCount()
-            grouped(lib.albums, { it.title }) { al, _ ->
+            val twice = albums.groupingBy { it.title.lowercase() + '\u0000' + it.artist.lowercase() }.eachCount()
+            grouped(albums, { it.title }) { al, _ ->
                 val both = (twice[al.title.lowercase() + '\u0000' + al.artist.lowercase()] ?: 0) > 1
                 val sub = if (both) al.artist + " · " + spec(al.cover).substringBefore(' ') else al.artist
                 Entry.AlbumCell(al, sub) { openAlbum(al) }
             }
         }
-        Pivot.Artists -> grouped(lib.artists, { it.name }) { a, _ ->
-            Entry.Line(a.name, plural(a.albums.size, "album") + " · " + plural(a.songs.size, "song"), name = true) { openArtist(a) }
+        Pivot.Artists -> {
+            val kept = albums.map { it.artist }.toSet()
+            grouped(lib.artists.filter { it.name in kept }, { it.name }) { a, _ ->
+                Entry.Line(a.name, plural(a.albums.size, "album") + " · " + plural(a.songs.size, "song"), name = true) { openArtist(a) }
+            }
         }
-        Pivot.Songs -> grouped(lib.songs, { it.title }) { t, i ->
-            Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs), spec = spec(t), onLong = { songSheet(t) }) { play(lib.songs, i) }
+        Pivot.Songs -> grouped(songs, { it.title }) { t, i ->
+            Entry.Line(t.title, t.artist, art = t, right = duration(t.durationMs), spec = spec(t), onLong = { songSheet(t) }) { play(songs, i) }
         }
-        Pivot.Genres -> lib.genres.map { g -> Entry.Line(g.name, plural(g.songs.size, "song"), art = g.songs.firstOrNull()) { openList(genreMenu(g)) } }
+        Pivot.Genres -> lib.genres.mapNotNull { g ->
+            val kept = if (quality == Quality.All) g.songs else g.songs.filter { keeps(it) }
+            if (kept.isEmpty()) null
+            else Entry.Line(g.name, plural(kept.size, "song"), art = kept.firstOrNull()) { openList(genreMenu(g)) }
+        }
         Pivot.Playlists -> playlistEntries(lib)
     }
 }

@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import app.drift.data.LibraryRepo
 import app.drift.data.Prefs
+import app.drift.data.Quality
+import app.drift.data.keeps
 import app.drift.data.Track
 import app.drift.nav.AlbumScreen
 import app.drift.nav.ArtistScreen
@@ -112,6 +114,9 @@ class AppState(context: Context, private val scope: CoroutineScope) {
 
     /** The context menu over the page, if one is open, and the name being typed, if any. */
     var sheet by mutableStateOf<Sheet?>(null)
+
+    /** The quality the library is narrowed to. Starts at everything: a hidden filter is a trap. */
+    var quality by mutableStateOf(Quality.All)
     var ask by mutableStateOf<Ask?>(null)
 
     /** The collection's letter grid is open over the pivot. */
@@ -397,6 +402,23 @@ class AppState(context: Context, private val scope: CoroutineScope) {
             Item("Android", Build.VERSION.RELEASE, info = true),
             Item("Display", "3.6″ 720×1280", info = true),
             Item("Output", "3.5 mm · LDAC", info = true),
+        )
+    }
+
+    /** Does this song survive the quality filter? */
+    fun keeps(t: Track) = quality.keeps(t, library.streamInfo[t.id])
+
+    /** The filter menu: what the shelves should show. */
+    fun qualitySheet() {
+        sheet = Sheet(
+            "quality",
+            if (quality == Quality.All) "showing everything" else "showing " + quality.label,
+            Quality.entries.map { q ->
+                SheetRow(q.label, q.sub, accent = q == quality) {
+                    quality = q
+                    if (q != Quality.All) showToast(q.label)
+                }
+            },
         )
     }
 
