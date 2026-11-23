@@ -254,21 +254,15 @@ private fun CoverFlowBody(app: AppState, sc: CoverScreen, albums: List<FlowCard>
 
         // Making one: the list page is still under music, but this is where playlists live now.
         if (sc.playlists) {
-            Kick(
-                "new playlist",
-                Modifier.align(Alignment.TopStart).padding(start = 22.u, top = 26.u)
+            // The same buttons an album page wears over its cover.
+            Box(
+                Modifier.align(Alignment.TopStart).padding(start = 16.u, top = 20.u)
                     .graphicsLayer { alpha = others.value }
-                    .tap { app.askNewList() },
-                color = acc.color,
-            )
-            // Its twin in the other corner: everything about the playlist in front.
-            Kick(
-                "edit",
-                Modifier.align(Alignment.TopEnd).padding(end = 22.u, top = 26.u)
+            ) { Pill("New playlist", null, primary = true) { app.askNewList() } }
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(end = 16.u, top = 20.u)
                     .graphicsLayer { alpha = others.value }
-                    .tap { albums.getOrNull(sc.pos.roundToInt())?.onLong?.invoke() },
-                color = acc.color,
-            )
+            ) { Pill("Edit", null, primary = false) { albums.getOrNull(sc.pos.roundToInt())?.onLong?.invoke() } }
         }
 
         // What the card in front is, in Drift's words.

@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.mutableIntStateOf
 
 /**
- * The picture a playlist shows in cover flow, when one has been chosen by hand.
+ * What a playlist shows in cover flow when it has been given something of its own: a picture, a
+ * name, or both.
  *
  * A choice is either an album already in the library ("album:<id>") or a picture from the device
  * ("uri:<uri>"); with nothing chosen, the playlist wears the cover most of its songs come from.
@@ -26,7 +27,20 @@ class Covers(context: Context) {
         version.intValue++
     }
 
+    /** The name it goes by, which is its own unless one has been typed for it. */
+    fun shown(name: String): String {
+        version.intValue
+        return sp.getString(alias(name), null) ?: name
+    }
+
+    /** null puts the playlist back to its own name. */
+    fun rename(name: String, shown: String?) {
+        sp.edit().apply { if (shown == null) remove(alias(name)) else putString(alias(name), shown) }.apply()
+        version.intValue++
+    }
+
     private fun key(name: String) = "c:$name"
+    private fun alias(name: String) = "n:$name"
 
     companion object {
         fun album(id: Long) = "album:$id"

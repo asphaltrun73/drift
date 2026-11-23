@@ -34,7 +34,7 @@ fun AppState.playlistCards(): List<FlowCard> {
             key = name.hashCode().toLong() * 31 + i,
             art = art,
             image = image,
-            title = name,
+            title = covers.shown(name),
             sub = if (songs.isEmpty()) "empty" else "${songs.size} song" + if (songs.size == 1) "" else "s",
             onLong = { coverSheet(name, songs) },
         ) {
@@ -62,11 +62,9 @@ fun AppState.coverSheet(name: String, songs: List<Track>) {
     if (app.drift.hold.Hold.refuse()) return
     val mine = lists.exists(name)
     sheet = Sheet(
-        name, if (songs.isEmpty()) "empty" else "${songs.size} song" + if (songs.size == 1) "" else "s",
+        covers.shown(name), if (songs.isEmpty()) "empty" else "${songs.size} song" + if (songs.size == 1) "" else "s",
         buildList {
-            if (mine && name != UserLists.MY_LIST) {
-                add(SheetRow("rename…", accent = true) { askRename(name) })
-            }
+            add(SheetRow("rename…", accent = true) { askRename(name) })
             add(SheetRow("pick a picture…", "anything on the device") { pickCover(name) })
             if (songs.isNotEmpty()) add(SheetRow("choose a cover from its songs") { openList(coverFromSongs(name, songs)) })
             if (covers.get(name) != null) add(SheetRow("back to the automatic cover") { covers.set(name, null) })
@@ -76,21 +74,29 @@ fun AppState.coverSheet(name: String, songs: List<Track>) {
     )
 }
 
-/** Type a new name; the cover chosen for it comes along. */
+/**
+ * Type a new name. A list made here is really renamed, cover and all; everything else — my list,
+ * the smart ones, the card's own .m3u files — keeps its name underneath and is shown by yours.
+ */
 fun AppState.askRename(name: String) {
-    ask = Ask("rename", name) { typed ->
+    ask = Ask("rename", covers.shown(name)) { typed ->
         val wanted = typed.trim()
-        if (wanted.isEmpty() || wanted == name) return@Ask
-        val now = lists.rename(name, wanted)
-        val cover = covers.get(name)
-        if (cover != null) { covers.set(now, cover); covers.set(name, null) }
-        showToast("Renamed to $now")
+        if (wanted.isEmpty() || wanted == covers.shown(name)) return@Ask
+        if (lists.exists(name) && name != UserLists.MY_LIST) {
+            val now = lists.rename(name, wanted)
+            val cover = covers.get(name)
+            if (cover != null) { covers.set(now, cover); covers.set(name, null) }
+        } else {
+            covers.rename(name, wanted.takeIf { it != name })
+        }
+        showToast("Renamed to $wanted")
     }
 }
 
 private fun AppState.deleteList(name: String) {
     lists.delete(name)
     covers.set(name, null)
+    covers.rename(name, null)
     showToast("Deleted $name")
 }
 

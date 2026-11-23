@@ -159,7 +159,7 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
                 Word("cover flow", null, lit = true) { app.openCover() },
                 Word("playlists", app.playlists(lib).size.takeIf { it > 0 }?.toString()) { app.openPlaylistFlow() },
                 Word("folders", null) { app.openEntries(EntriesScreen("folders") { app.folderEntries() }) },
-                Word("my list", app.lists.size(UserLists.MY_LIST).takeIf { it > 0 }?.toString()) {
+                Word(app.covers.shown(UserLists.MY_LIST), app.lists.size(UserLists.MY_LIST).takeIf { it > 0 }?.toString()) {
                     app.openUserList(UserLists.MY_LIST)
                 },
                 Word("settings", null) { app.openSettings() },

@@ -100,4 +100,4 @@ fun AppState.userListEntries(name: String): List<Entry> {
     }
 }
 
-fun AppState.openUserList(name: String) = openEntries(EntriesScreen(name) { userListEntries(name) })
+fun AppState.openUserList(name: String) = openEntries(EntriesScreen(covers.shown(name)) { userListEntries(name) })
