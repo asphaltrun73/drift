@@ -175,6 +175,9 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         }
         if (barOpen) { barOpen = false; return true }
         if (nav.depth == 1 && home.shelves) { home.shelves = false; return true }
+        // Anything else that cover flow flew into — a playlist's songs, say — leaves the row with
+        // its card still away and the rest faded out, so tell it to fly the card home again.
+        (nav.below as? app.drift.nav.CoverScreen)?.let { if (it.flewInto >= 0) it.returning = true }
         return nav.pop()
     }
 
