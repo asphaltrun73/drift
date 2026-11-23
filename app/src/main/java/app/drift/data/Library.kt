@@ -30,7 +30,12 @@ class Track(
     val dateAdded: Long,
     val size: Long,
     val dateModified: Long,
+    /** A cue sheet's slice of a longer file: where this song starts and ends in it. */
+    val startMs: Long = 0L,
+    val endMs: Long = 0L,
 ) {
+    /** True for a song a cue sheet cut out of a single-file rip. */
+    val isCut: Boolean get() = endMs > startMs
     val ext: String get() = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
     val isFlac: Boolean get() = mime == "audio/flac" || ext == "flac"
 }

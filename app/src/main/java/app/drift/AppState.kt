@@ -386,6 +386,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         Item("sony sound", sonySummary(), chevron = true) { openList(sonyMenu()) },
         Item("loudness", loudnessSummary(), chevron = true) { openList(loudnessMenu()) },
         Item("pure", if (prefs.pure) "nothing in the way" else "off", chevron = true) { openList(pureMenu()) },
+        Item("cue sheets", cueSummary(), chevron = true) { openList(cueMenu()) },
         Item("now playing colour", app.drift.ui.ArtAccent.modeName(prefs.npAccent), chevron = true) { openList(npColourMenu()) },
         Item("shuffle", onOff(prefs.shuffle), toggle = prefs.shuffle) { toggleShuffle() },
         Item("repeat", when (prefs.repeat) { "All" -> "repeat all"; "One" -> "repeat one"; else -> "off" }) { cycleRepeat() },
@@ -494,6 +495,47 @@ class AppState(context: Context, private val scope: CoroutineScope) {
             Item("Bit depth", "16- and 24-bit samples are shifted into 32-bit, not scaled", info = true),
             Item("Sony sound", sonySummary(), chevron = true) { openList(sonyMenu()) },
         )
+    }
+
+    private fun allFiles() = android.os.Environment.isExternalStorageManager()
+
+    private fun cueSummary(): String = when {
+        !allFiles() -> "needs access to files"
+        library.cues == 0 -> "none found"
+        else -> library.cues.toString() + if (library.cues == 1) " sheet" else " sheets"
+    }
+
+    /**
+     * Cue sheets: what Drift found beside the music and what it made of each one. A single-file rip
+     * becomes its tracks; a sheet beside an album that is already split changes nothing.
+     */
+    private fun cueMenu(): ListScreen = ListScreen("cue sheets") {
+        if (!allFiles()) {
+            return@ListScreen listOf(
+                Item("Allow access to files", "a .cue is not a media file, so Android hides it", chevron = true) { askAllFiles() },
+                Item("Why", "Drift reads .cue files and nothing else with it", info = true),
+            )
+        }
+        val rows = library.cueReport.map { (name, what) -> Item(name, what, info = true) }
+        listOf(Item("Sheets found", library.cues.toString(), info = true)) + rows +
+            Item("Read them again", "after adding or editing a sheet") { library.refresh() }
+    }
+
+    /** Sends you to the one Android screen that can grant access to files as files. */
+    private fun askAllFiles() {
+        val i = android.content.Intent(
+            android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            android.net.Uri.parse("package:" + appContext.packageName),
+        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { appContext.startActivity(i) }.onFailure {
+            runCatching {
+                appContext.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+        showToast("Allow Drift to manage files, then come back")
     }
 
     /** Does this song survive the quality filter? */

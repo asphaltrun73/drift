@@ -9,8 +9,10 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.storage.StorageManager
+import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,6 +40,11 @@ class LibraryRepo(private val context: Context, private val scope: CoroutineScop
     val streamInfo = mutableStateMapOf<Long, StreamInfo>()
     /** ReplayGain tags, by track id, for the songs that carry them. */
     val gains = mutableStateMapOf<Long, Gain>()
+    /** What was made of each cue sheet found, for Settings. */
+    var cueReport by mutableStateOf<List<Pair<String, String>>>(emptyList())
+        private set
+    var cues by mutableIntStateOf(0)
+        private set
 
     private val resolver = context.contentResolver
     private var loadJob: Job? = null
@@ -135,7 +142,46 @@ class LibraryRepo(private val context: Context, private val scope: CoroutineScop
                 )
             }
         }
-        return LibraryBuilder.build(tracks, queryPlaylists(), volumeLabels(), queryFolderArt())
+        return LibraryBuilder.build(applyCues(tracks), queryPlaylists(), volumeLabels(), queryFolderArt())
+    }
+
+    /**
+     * Cue sheets: a single-file rip becomes the songs its sheet describes, and the one enormous
+     * file it came out of leaves the library. A sheet beside an album that is already one file per
+     * track changes nothing — those songs are in the library with their own tags already.
+     */
+    private fun applyCues(tracks: List<Track>): List<Track> {
+        val sheets = Cue.find(tracks)
+        cues = sheets.size
+        if (sheets.isEmpty()) {
+            cueReport = if (Environment.isExternalStorageManager()) emptyList()
+            else listOf("All-files access" to "needed to see .cue files at all")
+            return tracks
+        }
+        val byFolder = tracks.groupBy { Cue.folderOf(it) }
+        val report = ArrayList<Pair<String, String>>()
+        val drop = HashSet<Long>()
+        val add = ArrayList<Track>()
+        for (file in sheets) {
+            val sheet = Cue.parse(file)
+            val name = file.name
+            if (sheet == null) { report += name to "could not be read"; continue }
+            val near = byFolder[file.parent + "/"] ?: byFolder[file.parent] ?: emptyList()
+            val cut = Cue.split(sheet, near)
+            when {
+                cut.isNotEmpty() -> {
+                    drop += cut.first().let { c -> near.first { it.fileName == c.fileName }.id }
+                    add += cut
+                    report += name to "${cut.size} tracks out of one file"
+                }
+                !sheet.singleFile -> report += name to "album is already one file per track"
+                else -> report += name to "its audio file is not in the library"
+            }
+        }
+        cueReport = report
+        if (add.isEmpty()) return tracks
+        android.util.Log.i("Drift", "Cue sheets: ${add.size} tracks from ${drop.size} single-file rips")
+        return tracks.filterNot { it.id in drop } + add
     }
 
     @Suppress("DEPRECATION") // Audio.Playlists is still the way to read .m3u playlists the scanner found.

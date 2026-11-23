@@ -240,6 +240,14 @@ class PlayerController(private val context: Context) {
     private fun item(t: Track): MediaItem = MediaItem.Builder()
         .setMediaId(t.id.toString())
         .setUri(t.uri)
+        // A cue sheet's track is a slice of one long file: play that stretch and nothing else.
+        .setClippingConfiguration(
+            if (!t.isCut) MediaItem.ClippingConfiguration.Builder().build()
+            else MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(t.startMs)
+                .setEndPositionMs(t.endMs)
+                .build()
+        )
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(t.title)
