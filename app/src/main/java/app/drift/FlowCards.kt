@@ -57,20 +57,41 @@ fun AppState.playlistCover(name: String, songs: List<Track>): Pair<Track?, Uri?>
     return (songs.firstOrNull { it.albumId == common } ?: songs.firstOrNull()) to null
 }
 
-/** Holding a playlist in cover flow: what it wears. */
+/** The edit menu for the playlist in front: its name, its cover, and getting rid of it. */
 fun AppState.coverSheet(name: String, songs: List<Track>) {
     if (app.drift.hold.Hold.refuse()) return
+    val mine = lists.exists(name)
     sheet = Sheet(
-        name, "its cover",
+        name, if (songs.isEmpty()) "empty" else "${songs.size} song" + if (songs.size == 1) "" else "s",
         buildList {
-            add(SheetRow("pick a picture…", "anything on the device", accent = true) { pickCover(name) })
-            if (songs.isNotEmpty()) add(SheetRow("choose from its songs") { openList(coverFromSongs(name, songs)) })
-            if (covers.get(name) != null) add(SheetRow("back to the automatic cover") { covers.set(name, null) })
-            if (name == UserLists.MY_LIST || lists.exists(name)) {
-                add(SheetRow("rename or empty it…") { listSheet(name) })
+            if (mine && name != UserLists.MY_LIST) {
+                add(SheetRow("rename…", accent = true) { askRename(name) })
             }
+            add(SheetRow("pick a picture…", "anything on the device") { pickCover(name) })
+            if (songs.isNotEmpty()) add(SheetRow("choose a cover from its songs") { openList(coverFromSongs(name, songs)) })
+            if (covers.get(name) != null) add(SheetRow("back to the automatic cover") { covers.set(name, null) })
+            if (name == UserLists.MY_LIST) add(SheetRow("empty it") { lists.delete(name); showToast("my list is empty") })
+            else if (mine) add(SheetRow("delete") { deleteList(name) })
         },
     )
+}
+
+/** Type a new name; the cover chosen for it comes along. */
+fun AppState.askRename(name: String) {
+    ask = Ask("rename", name) { typed ->
+        val wanted = typed.trim()
+        if (wanted.isEmpty() || wanted == name) return@Ask
+        val now = lists.rename(name, wanted)
+        val cover = covers.get(name)
+        if (cover != null) { covers.set(now, cover); covers.set(name, null) }
+        showToast("Renamed to $now")
+    }
+}
+
+private fun AppState.deleteList(name: String) {
+    lists.delete(name)
+    covers.set(name, null)
+    showToast("Deleted $name")
 }
 
 /** The albums inside a playlist, to pick one of their covers. */

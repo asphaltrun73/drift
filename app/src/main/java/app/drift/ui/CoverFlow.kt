@@ -162,12 +162,12 @@ private fun CoverFlowBody(app: AppState, sc: CoverScreen, albums: List<FlowCard>
                 val slop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    // The corners belong to the words written there, not to the row.
+                    if (down.position.y < 72f * uPx) return@awaitEachGesture
                     if (Hold.refuse() || flyIndex >= 0) return@awaitEachGesture
                     val vt = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
                     val p0 = sc.pos
                     var moved = false
-                    var held = false
-                    val downAt = down.uptimeMillis
                     while (true) {
                         val ev = awaitPointerEvent()
                         val c = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -176,7 +176,6 @@ private fun CoverFlowBody(app: AppState, sc: CoverScreen, albums: List<FlowCard>
                         vt.addPosition(c.uptimeMillis, c.position)
                         val dx = c.position.x - down.position.x
                         if (!moved && abs(dx) > slop) moved = true
-                        if (!moved && c.uptimeMillis - downAt > 420) held = true
                         if (moved) {
                             c.consume()
                             val p = (p0 - dx / step).coerceIn(-0.4f, albums.lastIndex + 0.4f)
@@ -194,7 +193,6 @@ private fun CoverFlowBody(app: AppState, sc: CoverScreen, albums: List<FlowCard>
                     val front = sc.pos.roundToInt()
                     val i = if (abs(x) <= w / 2f && abs(y) <= w / 2f) front
                     else (front + sign(x).toInt() * (1 + max(0f, (abs(x) - w / 2f) / (gap * w)).toInt())).coerceIn(0, albums.lastIndex)
-                    if (held && i == front) { albums[i].onLong?.invoke(); return@awaitEachGesture }
                     if (i == front && abs(sc.pos - front) < 0.05f && abs(y) <= w / 2f) {
                         flyIndex = i
                         sc.flewInto = i
@@ -261,6 +259,14 @@ private fun CoverFlowBody(app: AppState, sc: CoverScreen, albums: List<FlowCard>
                 Modifier.align(Alignment.TopStart).padding(start = 22.u, top = 26.u)
                     .graphicsLayer { alpha = others.value }
                     .tap { app.askNewList() },
+                color = acc.color,
+            )
+            // Its twin in the other corner: everything about the playlist in front.
+            Kick(
+                "edit",
+                Modifier.align(Alignment.TopEnd).padding(end = 22.u, top = 26.u)
+                    .graphicsLayer { alpha = others.value }
+                    .tap { albums.getOrNull(sc.pos.roundToInt())?.onLong?.invoke() },
                 color = acc.color,
             )
         }

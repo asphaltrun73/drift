@@ -72,11 +72,13 @@ class UserLists(context: Context) {
         version.intValue++
     }
 
-    fun rename(from: String, to: String) {
-        if (from == MY_LIST) return
+    /** Renames a list and returns the name it ended up with (never a duplicate). */
+    fun rename(from: String, to: String): String {
+        if (from == MY_LIST) return MY_LIST
         val n = create(to)
         write(n, keys(from))
         delete(from)
+        return n
     }
 
     private fun write(name: String, keys: List<String>) {
