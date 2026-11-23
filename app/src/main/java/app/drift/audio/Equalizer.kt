@@ -253,6 +253,8 @@ class EqDsp(private val channels: Int, private val rate: Int) {
     private var active = false
     /** The EQ proper — preamp, bands, shelves — as opposed to balance and width alone. */
     private var bands = false
+    /** Balance or width away from centre, which counts as touching the music even with the EQ off. */
+    private var placed = false
     private val coef = DoubleArray(N * 5)
     private val state = DoubleArray(N * channels * 2)
     private val on = BooleanArray(N)
@@ -262,17 +264,40 @@ class EqDsp(private val channels: Int, private val rate: Int) {
     private var gl = 1f; private var glT = 1f
     private var gr = 1f; private var grT = 1f
     private var wid = 1f; private var widT = 1f
+    private var rg = 1f; private var rgT = 1f
     private var limit = false
     private var env = 1f
     private val release = exp(-1.0 / (0.08 * rate)).toFloat()   // 80 ms
 
     /** Processes [n] interleaved samples of [buf] in place. With the EQ off, samples are untouched. */
     fun process(buf: FloatArray, n: Int) {
-        val live = EqSettings.live
-        if (live !== applied) prepare(live)
-        if (!active) return
+        if (Purity.on) {
+            // Pure: every target goes to unity and the filters stop. The gains still glide there
+            // over one block rather than jumping, so switching it on cannot click.
+            if (active) {
+                preT = 1f; glT = 1f; grT = 1f; widT = 1f; rgT = 1f
+                bands = false; placed = false; limit = false
+                on.fill(false)
+                applied = null              // the settings are read afresh when pure is let go
+            }
+            if (!active) { Purity.mark(false); return }
+        } else {
+            val live = EqSettings.live
+            if (live !== applied) prepare(live)
+            // ReplayGain changes song by song, not with the settings, so it is read every block.
+            val want = Loudness.gain
+            if (want != rgT) { rgT = want; active = bands || placed || rgT != 1f || rg != 1f }
+        }
+        if (!active) { Purity.mark(false); return }
         val frames = n / channels
-        if (frames == 0) return
+        if (frames == 0) { Purity.mark(false); return }
+        Purity.mark(true)
+
+        // ReplayGain first: it is the level the record was mastered at, before anything else.
+        if (rg != 1f || rgT != 1f) {
+            ramp(buf, frames, rg, rgT); rg = rgT
+            if (rg == 1f && !bands && !placed) { active = false; return }
+        }
 
         // Preamp first, so boosts and cuts are applied to the level the bands will see.
         ramp(buf, frames, pre, preT); pre = preT
@@ -326,6 +351,10 @@ class EqDsp(private val channels: Int, private val rate: Int) {
             }
             env = e
         }
+
+        // Everything back at unity and no filters running: from the next block on, the samples
+        // pass through this object without being read.
+        if (!bands && !placed && pre == 1f && gl == 1f && gr == 1f && wid == 1f && rg == 1f) active = false
     }
 
     fun reset() { state.fill(0.0); env = 1f; pre = preT; gl = glT; gr = grT; wid = widT }
@@ -351,13 +380,14 @@ class EqDsp(private val channels: Int, private val rate: Int) {
         glT = if (live.balance > 0) 1f - live.balance / 100f else 1f
         grT = if (live.balance < 0) 1f + live.balance / 100f else 1f
         widT = live.width / 100f
-        val placed = glT != 1f || grT != 1f || widT != 1f
-        active = bands || placed
+        placed = glT != 1f || grT != 1f || widT != 1f
+        active = bands || placed || rgT != 1f || rg != 1f
         if (!active) { if (wasActive) reset(); return }
         preT = if (bands) 10.0.pow(live.preampDb / 20.0).toFloat() else 1f
         if (live.limiter && !limit) env = 1f
         limit = live.limiter && bands
         if (!wasActive) { state.fill(0.0); pre = preT; gl = glT; gr = grT; wid = widT; env = 1f }
+        if (!bands) { preT = 1f; pre = 1f }
         val fs = rate.toDouble()
         val was = on.copyOf()
         if (!bands) {

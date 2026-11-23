@@ -77,6 +77,15 @@ class Folder(
 @Immutable
 data class StreamInfo(val sampleRate: Int, val bits: Int)
 
+/**
+ * ReplayGain, as the tagger left it: how many dB this song (or its album) sits from the reference
+ * level, and the loudest sample in it. NaN where a file carries no such tag. Nothing here changes
+ * a waveform — a gain is a volume change, and the peak is what keeps it from clipping.
+ */
+data class Gain(val track: Float, val album: Float, val peak: Float) {
+    val any: Boolean get() = !track.isNaN() || !album.isNaN()
+}
+
 @Immutable
 class Library(
     val tracks: List<Track>,

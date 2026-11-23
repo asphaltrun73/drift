@@ -22,6 +22,12 @@ class Prefs(context: Context) {
     var holdSwitch by bool(HOLD_SWITCH, false)
     /** Where Now Playing takes its accent from: see ArtAccent.modes ("loud" is the cover's own colour). */
     var npAccent by string("np_accent", "loud")
+    /** Pure: suspends every stage Drift owns. The EQ and ReplayGain keep their settings. */
+    var pure by bool("pure", false)
+    /** Sony's Source Direct as it was before pure took it over, to be given back afterwards. */
+    var pureGaveBack by bool("pure_gave_back", false)
+    /** ReplayGain: "off", "track" or "album". Off by default — it is the listener's call. */
+    var replayGain by string("replay_gain", "off")
     /** Recently played album ids, newest first, comma-separated (the hub's history tiles). */
     var history by string("history", "")
 

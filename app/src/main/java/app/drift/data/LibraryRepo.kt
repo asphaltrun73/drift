@@ -36,11 +36,14 @@ class LibraryRepo(private val context: Context, private val scope: CoroutineScop
 
     /** FLAC bit depth / sample rate, filled in progressively after a load. */
     val streamInfo = mutableStateMapOf<Long, StreamInfo>()
+    /** ReplayGain tags, by track id, for the songs that carry them. */
+    val gains = mutableStateMapOf<Long, Gain>()
 
     private val resolver = context.contentResolver
     private var loadJob: Job? = null
     private var observing = false
     private val infoCache = File(context.filesDir, "streaminfo.v1")
+    private val gainCache = File(context.filesDir, "gains.v1")
 
     fun hasPermission(): Boolean =
         context.checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
@@ -65,6 +68,7 @@ class LibraryRepo(private val context: Context, private val scope: CoroutineScop
             status = LibraryStatus.Ready
             observe()
             withContext(Dispatchers.IO) { readStreamInfo(lib) }
+            withContext(Dispatchers.IO) { readGains(lib) }
         }
     }
 
@@ -206,6 +210,160 @@ class LibraryRepo(private val context: Context, private val scope: CoroutineScop
         }
         withContext(Dispatchers.Main) { streamInfo.clear(); streamInfo.putAll(fresh) }
         if (dirty || cached.size != fresh.size) runCatching { infoCache.writeText(lines.toString()) }
+    }
+
+    // ------------------------------------------------------------------------------- ReplayGain
+
+    /**
+     * Reads ReplayGain tags: Vorbis comments in FLAC and Ogg-family files (including R128, which
+     * newer taggers write against -23 LUFS), TXXX frames in MP3's ID3v2, and iTunes atoms in MP4.
+     * Cached on disk exactly as the stream info is, so each file is read once.
+     */
+    private suspend fun readGains(lib: Library) {
+        val cached = loadGainCache()
+        val fresh = HashMap<Long, Gain>()
+        val lines = StringBuilder()
+        var written = 0
+        var dirty = false
+        for (t in lib.tracks) {
+            if (!taggable(t)) continue
+            val stamp = "${t.id},${t.size},${t.dateModified}"
+            val g = cached[stamp] ?: readGain(t).also { dirty = true }
+            if (g.any) fresh[t.id] = g
+            lines.append(stamp).append(',').append(g.track).append(',').append(g.album)
+                .append(',').append(g.peak).append('\n')
+            written++
+        }
+        withContext(Dispatchers.Main) { gains.clear(); gains.putAll(fresh) }
+        if (dirty || cached.size != written) runCatching { gainCache.writeText(lines.toString()) }
+    }
+
+    private fun loadGainCache(): Map<String, Gain> = runCatching {
+        gainCache.readLines().mapNotNull { l ->
+            val p = l.split(',')
+            if (p.size == 6) "${p[0]},${p[1]},${p[2]}" to Gain(p[3].toFloat(), p[4].toFloat(), p[5].toFloat()) else null
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
+    /** The formats whose tags Drift can read a gain out of. */
+    private fun taggable(t: Track) = t.isFlac || t.ext == "mp3" || t.ext == "m4a" || t.ext == "mp4" ||
+        t.ext == "ogg" || t.ext == "opus"
+
+    private val NONE = Gain(Float.NaN, Float.NaN, Float.NaN)
+
+    private fun readGain(t: Track): Gain = runCatching {
+        val tags = when {
+            t.isFlac -> flacTags(t.uri)
+            t.ext == "mp3" -> id3Tags(t.uri)
+            else -> atomTags(t.uri)
+        }
+        if (tags.isEmpty()) return NONE
+        Gain(gainOf(tags, "track"), gainOf(tags, "album"), peakOf(tags))
+    }.getOrDefault(NONE)
+
+    /** "-7.23 dB", "-7.23", or an R128 integer in Q7.8 LU against -23 LUFS (5 dB below ReplayGain). */
+    private fun gainOf(tags: Map<String, String>, which: String): Float {
+        tags["replaygain_${which}_gain"]?.let { v ->
+            Regex("[-+]?[0-9]*\\.?[0-9]+").find(v)?.value?.toFloatOrNull()?.let { return it }
+        }
+        tags["r128_${which}_gain"]?.trim()?.toIntOrNull()?.let { return it / 256f + 5f }
+        return Float.NaN
+    }
+
+    private fun peakOf(tags: Map<String, String>): Float {
+        val v = tags["replaygain_track_peak"] ?: tags["replaygain_album_peak"] ?: return Float.NaN
+        return v.trim().toFloatOrNull() ?: Float.NaN
+    }
+
+    /** FLAC's VORBIS_COMMENT block, keys lower-cased. */
+    private fun flacTags(uri: Uri): Map<String, String> {
+        val out = HashMap<String, String>()
+        resolver.openInputStream(uri)?.use { input ->
+            val magic = ByteArray(4)
+            if (input.readFully(magic, 0, 4) < 4 || String(magic) != "fLaC") return out
+            val head = ByteArray(4)
+            repeat(32) {
+                if (input.readFully(head, 0, 4) < 4) return out
+                val last = (head[0].toInt() and 0x80) != 0
+                val type = head[0].toInt() and 0x7F
+                val size = ((head[1].toInt() and 0xFF) shl 16) or ((head[2].toInt() and 0xFF) shl 8) or (head[3].toInt() and 0xFF)
+                if (type == 4) {
+                    val b = ByteArray(size.coerceAtMost(1 shl 20))
+                    if (input.readFully(b, 0, b.size) < b.size) return out
+                    var i = 4 + le32(b, 0)                       // past the vendor string
+                    if (i + 4 > b.size) return out
+                    val n = le32(b, i); i += 4
+                    repeat(n.coerceIn(0, 512)) {
+                        if (i + 4 > b.size) return out
+                        val len = le32(b, i); i += 4
+                        if (len < 0 || i + len > b.size) return out
+                        val s = String(b, i, len, Charsets.UTF_8); i += len
+                        val eq = s.indexOf('=')
+                        if (eq > 0) out[s.substring(0, eq).lowercase()] = s.substring(eq + 1)
+                    }
+                    return out
+                }
+                if (last) return out
+                input.skipFully(size.toLong())
+            }
+        }
+        return out
+    }
+
+    /** ID3v2 TXXX frames (MP3), keyed by their description. */
+    private fun id3Tags(uri: Uri): Map<String, String> {
+        val out = HashMap<String, String>()
+        resolver.openInputStream(uri)?.use { input ->
+            val h = ByteArray(10)
+            if (input.readFully(h, 0, 10) < 10 || String(h, 0, 3) != "ID3") return out
+            val ver = h[3].toInt()
+            val size = ((h[6].toInt() and 127) shl 21) or ((h[7].toInt() and 127) shl 14) or
+                ((h[8].toInt() and 127) shl 7) or (h[9].toInt() and 127)
+            val b = ByteArray(size.coerceIn(0, 1 shl 20))
+            if (input.readFully(b, 0, b.size) < b.size) return out
+            var i = 0
+            while (i + 10 <= b.size) {
+                val id = String(b, i, 4, Charsets.ISO_8859_1)
+                if (id[0].code == 0) break
+                val len = if (ver >= 4) {
+                    ((b[i + 4].toInt() and 127) shl 21) or ((b[i + 5].toInt() and 127) shl 14) or
+                        ((b[i + 6].toInt() and 127) shl 7) or (b[i + 7].toInt() and 127)
+                } else be32(b, i + 4)
+                i += 10
+                if (len <= 0 || i + len > b.size) break
+                if (id == "TXXX") {
+                    // One encoding byte, then the description and the value, each NUL-terminated.
+                    val enc = b[i].toInt()
+                    val body = String(b, i + 1, len - 1, if (enc == 1 || enc == 2) Charsets.UTF_16 else Charsets.UTF_8)
+                    val parts = body.split(0.toChar())
+                    if (parts.size >= 2) out[parts[0].trim().lowercase()] = parts[1].trim()
+                }
+                i += len
+            }
+        }
+        return out
+    }
+
+    /** MP4's iTunes "----" atoms: a mean, a name, then the value in a data atom. */
+    private fun atomTags(uri: Uri): Map<String, String> {
+        val out = HashMap<String, String>()
+        resolver.openInputStream(uri)?.use { input ->
+            val b = ByteArray(512 * 1024)
+            val n = input.readFully(b, 0, b.size)
+            if (n <= 0) return out
+            val text = String(b, 0, n, Charsets.ISO_8859_1)
+            for (key in listOf("replaygain_track_gain", "replaygain_album_gain", "replaygain_track_peak")) {
+                val at = text.indexOf(key, ignoreCase = true)
+                if (at < 0) continue
+                val data = text.indexOf("data", at)
+                if (data < 4) continue
+                val size = be32(b, data - 4)
+                val from = data + 12
+                val to = data - 4 + size
+                if (size in 17..4096 && to <= n && from < to) out[key] = String(b, from, to - from, Charsets.UTF_8).trim()
+            }
+        }
+        return out
     }
 
     private fun loadInfoCache(): Map<String, StreamInfo> = runCatching {

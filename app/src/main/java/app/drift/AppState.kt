@@ -10,6 +10,9 @@ import androidx.compose.runtime.snapshotFlow
 import app.drift.data.LibraryRepo
 import app.drift.data.Prefs
 import app.drift.data.Quality
+import app.drift.audio.Loudness
+import app.drift.playback.OutputStatus
+import app.drift.audio.Purity
 import app.drift.data.keeps
 import app.drift.data.Track
 import app.drift.nav.AlbumScreen
@@ -72,6 +75,13 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     init {
         player.connect()
         sony.connect()
+        // Pure outlives the process: the DSP is told about it before a note is played.
+        Purity.on = prefs.pure
+        // ReplayGain follows the song: the tag of whatever is playing, or nothing at all.
+        scope.launch {
+            snapshotFlow { Triple(player.current?.id, prefs.replayGain, library.gains.size) }
+                .collect { applyLoudness() }
+        }
         // Restore the last queue (paused) once the library it refers to is loaded.
         scope.launch { snapshotFlow { library.library }.collect { if (!it.isEmpty) player.onLibrary(it) } }
         // History: every album that starts playing moves to the front (the hub's history tiles).
@@ -374,6 +384,8 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     fun settingsItems(): List<Item> = listOf(
         Item("equalizer", if (eq.enabled) eq.preset.lowercase() else "off", chevron = true) { openEq() },
         Item("sony sound", sonySummary(), chevron = true) { openList(sonyMenu()) },
+        Item("loudness", loudnessSummary(), chevron = true) { openList(loudnessMenu()) },
+        Item("pure", if (prefs.pure) "nothing in the way" else "off", chevron = true) { openList(pureMenu()) },
         Item("now playing colour", app.drift.ui.ArtAccent.modeName(prefs.npAccent), chevron = true) { openList(npColourMenu()) },
         Item("shuffle", onOff(prefs.shuffle), toggle = prefs.shuffle) { toggleShuffle() },
         Item("repeat", when (prefs.repeat) { "All" -> "repeat all"; "One" -> "repeat one"; else -> "off" }) { cycleRepeat() },
@@ -402,6 +414,85 @@ class AppState(context: Context, private val scope: CoroutineScope) {
             Item("Android", Build.VERSION.RELEASE, info = true),
             Item("Display", "3.6″ 720×1280", info = true),
             Item("Output", "3.5 mm · LDAC", info = true),
+        )
+    }
+
+    /**
+     * Sets the gain for the song playing. An untagged song is left alone rather than guessed at,
+     * and a boost is held back to whatever the stored peak allows, so nothing ever clips.
+     */
+    private fun applyLoudness() {
+        val mode = prefs.replayGain
+        val t = player.current
+        val g = if (t == null) null else library.gains[t.id]
+        if (mode == "off" || g == null) { Loudness.set(0f); return }
+        val raw = if (mode == "album" && !g.album.isNaN()) g.album else if (!g.track.isNaN()) g.track else g.album
+        if (raw.isNaN()) { Loudness.set(0f); return }
+        val headroom = if (g.peak.isNaN() || g.peak <= 0f) Float.MAX_VALUE
+        else (-20.0 * kotlin.math.log10(g.peak.toDouble())).toFloat()
+        Loudness.set(kotlin.math.min(raw, headroom).coerceIn(-24f, 12f))
+    }
+
+    /** What the loudness row says, and how many songs could use it. */
+    private fun loudnessSummary(): String = when (prefs.replayGain) {
+        "track" -> "track gain"
+        "album" -> "album gain"
+        else -> "off"
+    }
+
+    /** ReplayGain: a volume change the tagger measured, and nothing else. */
+    private fun loudnessMenu(): ListScreen = ListScreen("loudness") {
+        val tagged = library.gains.size
+        listOf(
+            Item("off", "every song at its own level", check = prefs.replayGain == "off") { prefs.replayGain = "off" },
+            Item("track gain", "each song to the reference level", check = prefs.replayGain == "track") { prefs.replayGain = "track" },
+            Item("album gain", "albums keep their own quiet and loud", check = prefs.replayGain == "album") { prefs.replayGain = "album" },
+            Item("Tagged songs", tagged.toString(), info = true),
+            Item("Now", if (Loudness.db == 0f) "no change" else "%+.2f dB".format(Loudness.db), info = true),
+        )
+    }
+
+    /**
+     * Pure on or off. Drift's own stages are suspended by the switch itself; Sony's engine is a
+     * separate box in the path, so pure asks it for Source Direct and gives back what it found.
+     */
+    fun setPure(on: Boolean) {
+        prefs.pure = on
+        Purity.on = on
+        if (sony.available) {
+            if (on) {
+                prefs.pureGaveBack = sony.get("getEnabledSourceDirect") as? Boolean ?: false
+                sony.set("setEnabledSourceDirect", true)
+            } else {
+                sony.set("setEnabledSourceDirect", prefs.pureGaveBack)
+            }
+        }
+        showToast(if (on) "Pure: nothing in the way" else "Pure off")
+    }
+
+    /**
+     * What is between the file and the DAC, stage by stage. The first row is the only one that is
+     * measured rather than reasoned about: the DSP itself says whether it touched the last block.
+     */
+    fun pureMenu(): ListScreen = ListScreen("pure") {
+        val eqOn = eq.enabled
+        val placed = eq.balance != 0 || eq.width != 100
+        val rg = prefs.replayGain != "off" && Loudness.db != 0f
+        val o = OutputStatus
+        val file = player.current?.let { library.streamInfo[it.id] }
+        val resampled = file != null && o.sampleRate != 0 && file.sampleRate != o.sampleRate
+        fun held(what: String) = if (prefs.pure) "suspended — $what" else what
+        listOf(
+            Item("pure", if (prefs.pure) "nothing of Drift's own in the way" else "off", toggle = prefs.pure) { setPure(!prefs.pure) },
+            Item("Samples", if (!player.isPlaying) "nothing playing" else if (Purity.touched) "being changed" else "untouched by Drift", info = true),
+            Item("Equalizer", if (eqOn) held(eq.preset.lowercase()) else "off", info = true),
+            Item("Balance and width", if (placed) held("${eq.balance} / ${eq.width}%") else "centre, full width", info = true),
+            Item("ReplayGain", if (rg) held("%+.2f dB".format(Loudness.db)) else if (prefs.replayGain == "off") "off" else "no tag on this song", info = true),
+            Item("Output", if (o.sampleRate == 0) "nothing playing" else
+                (if (o.direct && !resampled) "direct to the DAC" else "Android's mixer") +
+                    " · ${o.sampleRate / 1000.0} kHz", info = true),
+            Item("Bit depth", "16- and 24-bit samples are shifted into 32-bit, not scaled", info = true),
+            Item("Sony sound", sonySummary(), chevron = true) { openList(sonyMenu()) },
         )
     }
 
