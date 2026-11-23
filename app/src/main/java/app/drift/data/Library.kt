@@ -141,7 +141,11 @@ object LibraryBuilder {
             return if (n * 2 >= ts.size) name else "Various Artists"
         }
         val perFolder = tracks.groupBy { norm(it.album) + '\u0000' + it.volume + '/' + it.relativePath }.values
-        val merged = perFolder.groupBy { ts -> norm(ts.first().album) + '\u0000' + norm(resolveArtist(ts)) }.values
+        // …but a lossless copy and a lossy one are different records to anybody who cares, so the
+        // quality is part of what makes two folders the same album.
+        val merged = perFolder
+            .groupBy { ts -> norm(ts.first().album) + '\u0000' + norm(resolveArtist(ts)) + '\u0000' + isLossless(ts.first()) }
+            .values
         val albums = merged.map { groups ->
             val ts = groups.flatten()
             val sorted = ts.sortedWith(compareBy<Track>({ it.disc }, { if (it.number == 0) Int.MAX_VALUE else it.number }).thenBy { s.key(it.title) })

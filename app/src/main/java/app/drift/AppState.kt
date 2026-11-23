@@ -298,6 +298,8 @@ class AppState(context: Context, private val scope: CoroutineScope) {
 
     fun backToRoot() = nav.toRoot()
 
+    fun isDsd(t: Track) = t.ext == "dsf" || t.ext == "dff"
+
     fun showToast(msg: String) {
         toast = msg
         toastJob?.cancel()
@@ -306,8 +308,16 @@ class AppState(context: Context, private val scope: CoroutineScope) {
 
     /** Play [songs] from [index] (honouring Shuffle and Repeat) and show Now Playing. */
     fun play(songs: List<Track>, index: Int) {
-        if (songs.getOrNull(index) == null) return
-        player.play(songs, index, prefs.shuffle, prefs.repeat)
+        val first = songs.getOrNull(index) ?: return
+        // Media3 has no DSD decoder: a .dsf would play silence and race to its end, so Drift says so
+        // rather than pretending, and keeps DSD out of the queue instead of stumbling into it later.
+        if (isDsd(first)) {
+            showToast("DSD can't be decoded on this device")
+            return
+        }
+        val queue = if (songs.any { isDsd(it) }) songs.filterNot { isDsd(it) } else songs
+        val at = if (queue === songs) index else queue.indexOf(first).coerceAtLeast(0)
+        player.play(queue, at, prefs.shuffle, prefs.repeat)
         openNowPlaying()
     }
 

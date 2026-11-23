@@ -137,6 +137,15 @@ class EqSettings private constructor(context: Context) {
     var qs by mutableStateOf(FloatArray(10) { sp.getFloat("q$it", Eq.Q) }); private set
     private val customs = Eq.CUSTOM.associateWith { mutableStateOf(load(it)) }
 
+    init {
+        // Balance and width used to do nothing unless the EQ was on, so anything left over from
+        // then was never actually heard. Now that they always apply, start them at centre.
+        if (!sp.getBoolean("placement_live", false)) {
+            if (!enabled) { balance = 0; width = 100 }
+            sp.edit().putBoolean("placement_live", true).putInt("balance", balance).putInt("width", width).apply()
+        }
+    }
+
     val isBuiltIn: Boolean get() = preset in Eq.PRESETS
 
     /** Band gains of the selected preset. */
@@ -159,8 +168,9 @@ class EqSettings private constructor(context: Context) {
     fun changePreamp(db: Float) { preamp = Eq.snapDb(db, Eq.PRE_MIN, Eq.PRE_MAX); on() }
     fun changeBass(db: Float) { bass = Eq.snapDb(db); on() }
     fun changeTreble(db: Float) { treble = Eq.snapDb(db); on() }
-    fun changeBalance(v: Float) { balance = Math.round(v).coerceIn(-100, 100); on() }
-    fun changeWidth(v: Float) { width = Math.round(v).coerceIn(0, 200); on() }
+    // Placement applies on its own, so moving these no longer switches the EQ on.
+    fun changeBalance(v: Float) { balance = Math.round(v).coerceIn(-100, 100); changed() }
+    fun changeWidth(v: Float) { width = Math.round(v).coerceIn(0, 200); changed() }
     fun changeFreq(b: Int, f: Float) { freqs = freqs.copyOf().also { it[b] = f.coerceIn(Eq.F_MIN, Eq.F_MAX) }; on() }
     fun changeQ(b: Int, q: Float) { qs = qs.copyOf().also { it[b] = q.coerceIn(Eq.Q_MIN, Eq.Q_MAX) }; on() }
 
@@ -241,6 +251,8 @@ class EqDsp(private val channels: Int, private val rate: Int) {
 
     private var applied: EqSettings.Live? = null
     private var active = false
+    /** The EQ proper — preamp, bands, shelves — as opposed to balance and width alone. */
+    private var bands = false
     private val coef = DoubleArray(N * 5)
     private val state = DoubleArray(N * channels * 2)
     private val on = BooleanArray(N)
@@ -330,20 +342,30 @@ class EqDsp(private val channels: Int, private val rate: Int) {
     }
 
     private fun prepare(live: EqSettings.Live) {
+        val wasBands = bands
         val wasActive = active
         applied = live
-        active = live.enabled
-        if (!active) { if (wasActive) reset(); return }
-        preT = 10.0.pow(live.preampDb / 20.0).toFloat()
-        // Balance: the far side is turned down; the centre keeps both at full level.
+        bands = live.enabled
+        // Balance and stereo width are how the music is placed, not an effect laid over it, so
+        // they apply whether or not the EQ is switched on.
         glT = if (live.balance > 0) 1f - live.balance / 100f else 1f
         grT = if (live.balance < 0) 1f + live.balance / 100f else 1f
         widT = live.width / 100f
+        val placed = glT != 1f || grT != 1f || widT != 1f
+        active = bands || placed
+        if (!active) { if (wasActive) reset(); return }
+        preT = if (bands) 10.0.pow(live.preampDb / 20.0).toFloat() else 1f
         if (live.limiter && !limit) env = 1f
-        limit = live.limiter
+        limit = live.limiter && bands
         if (!wasActive) { state.fill(0.0); pre = preT; gl = glT; gr = grT; wid = widT; env = 1f }
         val fs = rate.toDouble()
         val was = on.copyOf()
+        if (!bands) {
+            // Placement only: every filter off, nothing but the pan and the width.
+            if (wasBands) state.fill(0.0)
+            on.fill(false)
+            return
+        }
         for (b in 0 until 10) {
             val g = live.gains[b]
             val f0 = live.freqs[b].toDouble()

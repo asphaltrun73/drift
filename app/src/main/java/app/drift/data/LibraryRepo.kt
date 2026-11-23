@@ -51,7 +51,15 @@ class LibraryRepo(private val context: Context, private val scope: CoroutineScop
         if (library.isEmpty) status = LibraryStatus.Loading
         loadJob?.cancel()
         loadJob = scope.launch {
-            val lib = withContext(Dispatchers.IO) { query() }
+            // The media store can refuse a query outright — "Volume external_primary not found"
+            // while the card is settling, say. That is worth a retry, never a crash.
+            var lib = withContext(Dispatchers.IO) { runCatching { query() }.getOrNull() }
+            if (lib == null) {
+                android.util.Log.w("Drift", "Library query refused; trying again shortly")
+                kotlinx.coroutines.delay(1500)
+                lib = withContext(Dispatchers.IO) { runCatching { query() }.getOrNull() }
+            }
+            if (lib == null) { status = LibraryStatus.Ready; return@launch }
             library = lib
             android.util.Log.i("Drift", "Library: ${lib.tracks.size} songs, ${lib.albums.size} albums, ${lib.artists.size} artists, ${lib.genres.size} genres, ${lib.playlists.size} playlists")
             status = LibraryStatus.Ready
@@ -190,9 +198,9 @@ class LibraryRepo(private val context: Context, private val scope: CoroutineScop
         val lines = StringBuilder()
         var dirty = false
         for (t in lib.tracks) {
-            if (!t.isFlac) continue
+            if (!readable(t)) continue
             val stamp = "${t.id},${t.size},${t.dateModified}"
-            val info = cached[stamp] ?: readFlacHeader(t.uri)?.also { dirty = true } ?: continue
+            val info = cached[stamp] ?: readHeader(t)?.also { dirty = true } ?: continue
             fresh[t.id] = info
             lines.append(stamp).append(',').append(info.sampleRate).append(',').append(info.bits).append('\n')
         }
@@ -206,6 +214,105 @@ class LibraryRepo(private val context: Context, private val scope: CoroutineScop
             if (p.size == 5) "${p[0]},${p[1]},${p[2]}" to StreamInfo(p[3].toInt(), p[4].toInt()) else null
         }.toMap()
     }.getOrDefault(emptyMap())
+
+    /** The formats whose headers say what rate and depth they hold. */
+    private fun readable(t: Track) = t.isFlac || t.ext == "wav" || t.ext == "aif" || t.ext == "aiff" ||
+        t.ext == "m4a" || t.ext == "mp4" || t.ext == "alac"
+
+    private fun readHeader(t: Track): StreamInfo? = when {
+        t.isFlac -> readFlacHeader(t.uri)
+        t.ext == "wav" -> readRiffHeader(t.uri)
+        t.ext == "aif" || t.ext == "aiff" -> readAiffHeader(t.uri)
+        else -> readMp4Header(t.uri)
+    }
+
+    /** WAV: the fmt chunk, found by walking the RIFF chunks from the top. */
+    private fun readRiffHeader(uri: Uri): StreamInfo? = runCatching {
+        resolver.openInputStream(uri)?.use { input ->
+            val head = ByteArray(12)
+            if (input.readFully(head, 0, 12) < 12) return null
+            if (String(head, 0, 4) != "RIFF" || String(head, 8, 4) != "WAVE") return null
+            val c = ByteArray(8)
+            repeat(16) {
+                if (input.readFully(c, 0, 8) < 8) return null
+                val id = String(c, 0, 4)
+                val size = le32(c, 4)
+                if (id == "fmt ") {
+                    val fmt = ByteArray(size.coerceIn(16, 64))
+                    if (input.readFully(fmt, 0, fmt.size) < fmt.size) return null
+                    val rate = le32(fmt, 4)
+                    var bits = le16(fmt, 14)
+                    // WAVE_FORMAT_EXTENSIBLE keeps the real depth in its own field.
+                    if (le16(fmt, 0) == 0xFFFE && fmt.size >= 20) bits = le16(fmt, 18).takeIf { it > 0 } ?: bits
+                    return@use if (rate in 8000..768000 && bits in 8..64) StreamInfo(rate, bits) else null
+                }
+                input.skipFully(size.toLong() + (size and 1))
+            }
+            null
+        }
+    }.getOrNull()
+
+    /** AIFF: the COMM chunk, whose sample rate is an 80-bit float. */
+    private fun readAiffHeader(uri: Uri): StreamInfo? = runCatching {
+        resolver.openInputStream(uri)?.use { input ->
+            val head = ByteArray(12)
+            if (input.readFully(head, 0, 12) < 12) return null
+            if (String(head, 0, 4) != "FORM") return null
+            val c = ByteArray(8)
+            repeat(16) {
+                if (input.readFully(c, 0, 8) < 8) return null
+                val id = String(c, 0, 4)
+                val size = be32(c, 4)
+                if (id == "COMM") {
+                    val comm = ByteArray(size.coerceIn(18, 64))
+                    if (input.readFully(comm, 0, comm.size) < comm.size) return null
+                    val bits = be16(comm, 6)
+                    val exp = be16(comm, 8) - 16383
+                    var mant = 0L
+                    for (i in 10 until 18) mant = (mant shl 8) or (comm[i].toLong() and 0xFF)
+                    val rate = (mant.toDouble() * Math.pow(2.0, (exp - 63).toDouble())).toInt()
+                    return@use if (rate in 8000..768000 && bits in 8..64) StreamInfo(rate, bits) else null
+                }
+                input.skipFully(size.toLong() + (size and 1))
+            }
+            null
+        }
+    }.getOrNull()
+
+    /**
+     * ALAC in an MP4: the "alac" entry inside moov/trak/mdia/minf/stbl/stsd carries the depth and
+     * the real sample rate. AAC files have no such entry, so they keep their bitrate label.
+     */
+    private fun readMp4Header(uri: Uri): StreamInfo? = runCatching {
+        resolver.openInputStream(uri)?.use { input ->
+            val buf = ByteArray(96 * 1024)
+            val n = input.readFully(buf, 0, buf.size)
+            var i = 0
+            while (i + 36 < n) {
+                if (buf[i] == 'a'.code.toByte() && buf[i + 1] == 'l'.code.toByte() &&
+                    buf[i + 2] == 'a'.code.toByte() && buf[i + 3] == 'c'.code.toByte()
+                ) {
+                    // The magic cookie follows: 4 bytes size, 4 "alac", 4 version, 4 frame length,
+                    // then compatible version, bit depth, …, and the sample rate last.
+                    val c = i + 4 + 12
+                    if (c + 24 < n) {
+                        val bits = buf[c + 5].toInt() and 0xFF
+                        val rate = be32(buf, c + 20)
+                        if (rate in 8000..768000 && bits in 8..32) return@use StreamInfo(rate, bits)
+                    }
+                }
+                i++
+            }
+            null
+        }
+    }.getOrNull()
+
+    private fun le16(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
+    private fun le32(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8) or
+        ((b[i + 2].toInt() and 0xFF) shl 16) or ((b[i + 3].toInt() and 0xFF) shl 24)
+    private fun be16(b: ByteArray, i: Int) = ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
+    private fun be32(b: ByteArray, i: Int) = ((b[i].toInt() and 0xFF) shl 24) or ((b[i + 1].toInt() and 0xFF) shl 16) or
+        ((b[i + 2].toInt() and 0xFF) shl 8) or (b[i + 3].toInt() and 0xFF)
 
     private fun readFlacHeader(uri: Uri): StreamInfo? = runCatching {
         resolver.openInputStream(uri)?.use { input ->
@@ -239,18 +346,27 @@ fun formatLabel(t: Track, info: StreamInfo?): String {
     fun khz(r: Int) = (r / 1000.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(it) }
     return when {
         t.isFlac -> if (info != null) "FLAC ${info.bits}/${khz(info.sampleRate)}" else "FLAC"
+        t.ext == "wav" -> if (info != null) "WAV ${info.bits}/${khz(info.sampleRate)}" else "WAV"
+        t.ext == "aif" || t.ext == "aiff" -> if (info != null) "AIFF ${info.bits}/${khz(info.sampleRate)}" else "AIFF"
         t.mime == "audio/mpeg" || t.ext == "mp3" -> if (t.bitrate > 0) "MP3 ${(t.bitrate + 500) / 1000}" else "MP3"
-        t.mime == "audio/mp4" || t.ext == "m4a" ->
-            if (t.bitrate >= 500_000) "ALAC" else if (t.bitrate > 0) "AAC ${(t.bitrate + 500) / 1000}" else "AAC"
-        t.ext == "wav" -> "WAV"
+        t.mime == "audio/mp4" || t.ext == "m4a" -> when {
+            info != null -> "ALAC ${info.bits}/${khz(info.sampleRate)}"
+            t.bitrate >= 500_000 -> "ALAC"
+            t.bitrate > 0 -> "AAC ${(t.bitrate + 500) / 1000}"
+            else -> "AAC"
+        }
         t.ext == "dsf" || t.ext == "dff" -> "DSD"
         else -> t.ext.uppercase()
     }
 }
 
+/** Kept by the file itself rather than squeezed: FLAC, WAV, AIFF, ALAC, DSD. */
+fun isLossless(t: Track): Boolean = t.isFlac || t.ext == "wav" || t.ext == "aif" || t.ext == "aiff" ||
+    t.ext == "dsf" || t.ext == "dff" || t.ext == "ape" || (t.ext == "m4a" && t.bitrate >= 500_000)
+
 /** Hi-res = more than CD quality: FLAC above 16-bit or 48 kHz, ALAC at high bitrates, DSD. */
 fun isHiRes(t: Track, info: StreamInfo?): Boolean = when {
-    t.isFlac -> info != null && (info.bits > 16 || info.sampleRate > 48_000)
+    info != null -> info.bits > 16 || info.sampleRate > 48_000
     t.ext == "m4a" -> t.bitrate > 1_700_000
     t.ext == "dsf" || t.ext == "dff" -> true
     else -> false

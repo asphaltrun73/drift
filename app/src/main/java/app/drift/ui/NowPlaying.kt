@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -262,9 +263,55 @@ private fun QueuePanel(app: AppState, lift: Animatable<Float, *>, maxLift: Float
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
     val rowPx = Q_ROW * uPx
 
-    // The song being dragged, by id, and how far it has been pulled from its place.
+    // The song being dragged, by id, where it sits now, and how far it is pulled from its slot.
     var dragId by remember { mutableStateOf<Long?>(null) }
     var dragBy by remember { mutableFloatStateOf(0f) }
+    var dragAt by remember { mutableIntStateOf(-1) }
+    // The finger down the window, how far into the row it took hold, and where it set off from.
+    var fingerY by remember { mutableFloatStateOf(0f) }
+    var grab by remember { mutableFloatStateOf(0f) }
+    var fromY by remember { mutableFloatStateOf(0f) }
+    // Where the window belongs in the list. Reordering makes a keyed list chase the song it had at
+    // the top, so the drag keeps its own mark and puts the window back after every swap.
+    var anchor by remember { mutableFloatStateOf(0f) }
+
+    fun scrolled() = state.firstVisibleItemIndex * rowPx + state.firstVisibleItemScrollOffset
+
+    // Put the held song where the finger is, handing it past every row it has cleared on the way.
+    fun settle() {
+        if (dragAt < 0) return
+        val last = app.player.queue.lastIndex
+        val top = fingerY - grab + anchor
+        val want = (top / rowPx + 0.5f).toInt().coerceIn(0, last)
+        while (dragAt < want) { app.player.move(dragAt, dragAt + 1); dragAt++ }
+        while (dragAt > want) { app.player.move(dragAt, dragAt - 1); dragAt-- }
+        dragBy = top - dragAt * rowPx
+    }
+
+    // While a song is held: bring the list to the finger when it reaches an end of the window,
+    // undo the list's own attempts to follow the song, and keep the song under the finger.
+    LaunchedEffect(dragId) {
+        if (dragId == null) return@LaunchedEffect
+        var prev = 0L
+        while (true) {
+            val now = withFrameNanos { it }
+            val ms = if (prev == 0L) 0f else ((now - prev) / 1_000_000f).coerceAtMost(40f)
+            prev = now
+            val info = state.layoutInfo
+            val zone = rowPx * 0.6f
+            // The list only comes to the finger once the finger has carried the song that way.
+            val edge = when {
+                fingerY < info.viewportStartOffset + zone && fingerY < fromY && dragAt > 0 -> -1f
+                fingerY > info.viewportEndOffset - zone && fingerY > fromY &&
+                    dragAt < app.player.queue.lastIndex -> 1f
+                else -> 0f
+            }
+            anchor += edge * rowPx * 0.004f * ms
+            val off = anchor - scrolled()
+            if (abs(off) > 0.5f) anchor -= off - state.dispatchRawDelta(off)
+            settle()
+        }
+    }
 
     Box(
         Modifier.fillMaxSize().graphicsLayer {
@@ -315,25 +362,32 @@ private fun QueuePanel(app: AppState, lift: Animatable<Float, *>, maxLift: Float
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 if (Hold.refuse()) return@awaitEachGesture
                                 down.consume()
-                                var at = app.player.queue.indexOfFirst { it.id == track.id }
+                                val at = app.player.queue.indexOfFirst { it.id == track.id }
                                 if (at < 0) return@awaitEachGesture
                                 dragId = track.id
                                 dragBy = 0f
+                                dragAt = at
+                                val slot = state.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.index == at }?.offset ?: 0
+                                // The handle sits centred in the row, so the finger took hold this
+                                // far down the row itself.
+                                grab = (Q_ROW - 44f) / 2f * uPx + down.position.y
+                                fingerY = slot + grab
+                                fromY = fingerY
+                                anchor = scrolled()
                                 while (true) {
                                     val ev = awaitPointerEvent()
                                     val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                                     if (!c.pressed) break
                                     c.consume()
-                                    dragBy += c.position.y - c.previousPosition.y
-                                    while (dragBy > rowPx / 2f && at < app.player.queue.lastIndex) {
-                                        app.player.move(at, at + 1); at++; dragBy -= rowPx
-                                    }
-                                    while (dragBy < -rowPx / 2f && at > 0) {
-                                        app.player.move(at, at - 1); at--; dragBy += rowPx
-                                    }
+                                    // The finger's own travel only: the list scrolling under it
+                                    // must not count, or the two would chase each other.
+                                    fingerY += c.position.y - c.previousPosition.y
+                                    settle()
                                 }
                                 dragId = null
                                 dragBy = 0f
+                                dragAt = -1
                             }
                         },
                         contentAlignment = Alignment.Center,

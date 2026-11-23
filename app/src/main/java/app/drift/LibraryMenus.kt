@@ -68,7 +68,15 @@ fun AppState.pivotEntries(p: Pivot): List<Entry> {
     libraryState()?.let { return it }
     val lib = library.library
     return when (p) {
-        Pivot.Albums -> grouped(lib.albums, { it.title }) { al, _ -> Entry.AlbumCell(al, al.artist) { openAlbum(al) } }
+        Pivot.Albums -> {
+            // Two copies of one album (a FLAC rip and an MP3 one) each say what they are.
+            val twice = lib.albums.groupingBy { it.title.lowercase() + '\u0000' + it.artist.lowercase() }.eachCount()
+            grouped(lib.albums, { it.title }) { al, _ ->
+                val both = (twice[al.title.lowercase() + '\u0000' + al.artist.lowercase()] ?: 0) > 1
+                val sub = if (both) al.artist + " · " + spec(al.cover).substringBefore(' ') else al.artist
+                Entry.AlbumCell(al, sub) { openAlbum(al) }
+            }
+        }
         Pivot.Artists -> grouped(lib.artists, { it.name }) { a, _ ->
             Entry.Line(a.name, plural(a.albums.size, "album") + " · " + plural(a.songs.size, "song"), name = true) { openArtist(a) }
         }
