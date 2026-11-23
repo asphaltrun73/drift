@@ -111,8 +111,10 @@ private class EqOutput(
             if (pending.capacity() < n * 4) pending = ByteBuffer.allocateDirect(n * 4).order(ByteOrder.nativeOrder())
             pending.clear()
             val ints = pending.asIntBuffer()
+            // 2^31, not 2^31-1: a 16- or 24-bit sample then lands on exactly its own value shifted
+            // up, so with the EQ off what reaches the hardware is the file, bit for bit.
             for (i in 0 until n) {
-                val v = scratch[i] * 2147483647.0
+                val v = scratch[i] * 2147483648.0
                 ints.put(if (v >= 2147483647.0) Int.MAX_VALUE else if (v <= -2147483648.0) Int.MIN_VALUE else v.toInt())
             }
             pending.limit(n * 4)

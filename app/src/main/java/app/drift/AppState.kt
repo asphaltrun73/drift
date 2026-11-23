@@ -284,12 +284,6 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     fun openEq() { if (!eqOpen) open(app.drift.nav.EqScreen()) }
     fun closeEq() { if (eqOpen) nav.pop() }
 
-    fun openQueue() = fromNowPlaying(ListScreen("Queue", startAt = player.index) {
-        val q = player.queue
-        val at = player.index
-        q.mapIndexed { i, t -> Item(t.title, duration(t.durationMs), check = i == at, art = t, spec = spec(t)) { player.skipTo(i) } }
-    })
-
     fun goToAlbum() {
         val t = player.current ?: return
         val al = library.library.albumById[t.albumId] ?: return

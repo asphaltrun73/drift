@@ -110,6 +110,10 @@ fun PivotPage(app: AppState, sc: PivotScreen) {
                 )
             }
         }
+        // Search had no way in at all until now: the same button the playlists wear.
+        Box(Modifier.align(Alignment.TopEnd).padding(end = 16.u, top = 18.u)) {
+            Pill("Search", Ico.Search, primary = false, iconScale = 0.9f) { app.openSearch() }
+        }
         Box(
             Modifier.fillMaxSize().padding(top = BODY_TOP.u)
                 .pointerInput(sc) {

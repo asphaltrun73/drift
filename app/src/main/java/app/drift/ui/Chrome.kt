@@ -313,18 +313,6 @@ private fun DrawScope.drawSonyPlayPause(t: Float, fg: Color, round: Float = 0f) 
     }
 }
 
-/** A circle with a left arrow in the same heavy stroke (Now Playing's way back). */
-@Composable
-fun CircleBack(sizeU: Float, color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(sizeU.u)) {
-        val s = size.width / 40f
-        val w = 2.6f * s
-        drawCircle(color, 18.6f * s, style = Stroke(w))
-        val p = Path().apply { moveTo(22f * s, 12.5f * s); lineTo(14.5f * s, 20f * s); lineTo(22f * s, 27.5f * s); moveTo(15f * s, 20f * s); lineTo(28f * s, 20f * s) }
-        drawPath(p, color, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-}
-
 /** Small line icons for buttons (24-unit viewBox, 2-unit stroke). */
 object Line {
     val Back = Glyphs(16f, 16f, IconPart("M10 2.5L4.5 8l5.5 5.5", 2.2f))
