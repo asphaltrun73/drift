@@ -262,7 +262,7 @@ private fun CoverFlowBody(app: AppState, sc: CoverScreen, albums: List<FlowCard>
             Box(
                 Modifier.align(Alignment.TopEnd).padding(end = 16.u, top = 20.u)
                     .graphicsLayer { alpha = others.value }
-            ) { Pill("Edit", null, primary = false) { albums.getOrNull(sc.pos.roundToInt())?.onLong?.invoke() } }
+            ) { Pill("Edit", null, primary = true) { albums.getOrNull(sc.pos.roundToInt())?.onLong?.invoke() } }
         }
 
         // What the card in front is, in Drift's words.
