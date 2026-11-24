@@ -366,7 +366,7 @@ private fun Shelves(app: AppState, home: HomeScreen) {
             val pins = app.pins.mapNotNull { p ->
                 when {
                     p.startsWith("a:") -> p.drop(2).toLongOrNull()?.let { lib.albumById[it] }?.let { al -> ShelfItem(al, al.title, al.artist, round = false) { app.openAlbum(al) } }
-                    p.startsWith("r:") -> lib.artists.firstOrNull { it.name == p.drop(2) }?.let { a -> ShelfItem(a.albums.first(), a.name, "artist", round = true) { app.openArtist(a) } }
+                    p.startsWith("r:") -> lib.artists.firstOrNull { it.name == p.drop(2) }?.let { a -> ShelfItem(a.albums.first(), a.name, "artist", round = true, photo = ArtistArt.of(a.name)) { app.openArtist(a) } }
                     else -> null
                 }
             }
@@ -386,7 +386,10 @@ private fun Shelves(app: AppState, home: HomeScreen) {
     }
 }
 
-private class ShelfItem(val album: Album, val title: String, val sub: String, val round: Boolean, val go: () -> Unit)
+private class ShelfItem(
+    val album: Album, val title: String, val sub: String, val round: Boolean,
+    val photo: java.io.File? = null, val go: () -> Unit,
+)
 
 @Composable
 private fun ShelfTitle(s: String, small: String?) {
@@ -437,7 +440,10 @@ private fun ShelfRow(lib: Library, items: List<ShelfItem>, shuffle: (() -> Unit)
                 if (k < items.size) {
                     val it = items[k]
                     Column(Modifier.tap(it.go)) {
-                        AlbumArt(lib, it.album.cover, SHELF_ITEM, Modifier.clip(if (it.round) CircleShape else RoundedCornerShape(12.u)))
+                        val shape = if (it.round) CircleShape else RoundedCornerShape(12.u)
+                        val face = it.photo
+                        if (face != null) PhotoArt(face, SHELF_ITEM, Modifier.clip(shape))
+                        else AlbumArt(lib, it.album.cover, SHELF_ITEM, Modifier.clip(shape))
                         BasicText(it.title, Modifier.padding(top = 6.u), style = dq(14f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         BasicText(it.sub, style = dq(12f, D.mute, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

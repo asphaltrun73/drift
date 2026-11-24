@@ -18,3 +18,8 @@ keystore.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# Artist pictures: 49 MB of fetched jpgs, and the list of who had none.
+# tools/fetch-artist-art.js makes them again whenever they are wanted.
+tools/artists/
+tools/artists-missing.txt

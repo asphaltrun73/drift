@@ -26,8 +26,10 @@ fun AppState.albumCards(): List<FlowCard> = library.library.albums
 }
 
 /**
- * Artists, in the same row: each one wears the cover of its first album, because an artist has no
- * picture of its own and the music is the picture.
+ * Artists, in the same row. Each one wears their own picture where there is one — fetched onto the
+ * device by `tools/fetch-artist-art.js` and drawn in monochrome, so a row of faces reads as one set
+ * beside the colour of the album covers. Where there is none, the cover of their first album stands
+ * in, which is what every artist used to wear.
  */
 fun AppState.artistCards(): List<FlowCard> = library.library.artists
     .filter { a -> quality == Quality.All || a.songs.any { keeps(it) } }
@@ -36,6 +38,7 @@ fun AppState.artistCards(): List<FlowCard> = library.library.artists
             key = a.name.hashCode().toLong(),
             art = a.albums.first().cover,
             image = null,
+            photo = app.drift.ui.ArtistArt.of(a.name),
             title = a.name,
             sub = plural(a.albums.size, "album") + " · " + plural(a.songs.size, "song"),
         ) { openArtistFromCover(a) }

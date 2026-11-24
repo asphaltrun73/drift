@@ -61,6 +61,9 @@ class LibraryRepo(private val context: Context, private val scope: CoroutineScop
         if (library.isEmpty) status = LibraryStatus.Loading
         loadJob?.cancel()
         loadJob = scope.launch {
+            // The artist pictures are files beside the music, not something the app carries: look
+            // again for them whenever the library is read, so a fresh push shows up on a rescan.
+            withContext(Dispatchers.IO) { app.drift.ui.ArtistArt.refresh() }
             // The media store can refuse a query outright — "Volume external_primary not found"
             // while the card is settling, say. That is worth a retry, never a crash.
             var lib = withContext(Dispatchers.IO) { runCatching { query() }.getOrNull() }

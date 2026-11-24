@@ -75,21 +75,27 @@ private const val ART = 360f
  * opens.
  */
 @Composable
-private fun ArtTop(app: AppState, art: Track, modifier: Modifier = Modifier, fade: () -> Float) {
-    AlbumArt(
-        app.library.library, art, ART,
-        modifier
-            .graphicsLayer { alpha = 0.32f * fade() }
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent, 0.25f to Color.Black.copy(alpha = 0.35f),
-                        0.6f to Color.Black.copy(alpha = 0.82f), 0.85f to Color.Black, 1f to Color.Black,
-                    )
+private fun ArtTop(
+    app: AppState,
+    art: Track,
+    modifier: Modifier = Modifier,
+    photo: java.io.File? = null,
+    fade: () -> Float,
+) {
+    // A face carries a little further up than a sleeve does: mono photographs are already dark,
+    // and at the sleeve's weight they disappear into the black before the eye finds them.
+    val m = modifier
+        .graphicsLayer { alpha = (if (photo != null) 0.44f else 0.32f) * fade() }
+        .drawWithContent {
+            drawContent()
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color.Transparent, 0.25f to Color.Black.copy(alpha = 0.35f),
+                    0.6f to Color.Black.copy(alpha = 0.82f), 0.85f to Color.Black, 1f to Color.Black,
                 )
-            },
-    )
+            )
+        }
+    if (photo != null) PhotoArt(photo, ART, m) else AlbumArt(app.library.library, art, ART, m)
 }
 
 /** Where the words start: far enough down the artwork that the cover is still a cover. */
@@ -114,7 +120,7 @@ fun ArtistPage(app: AppState, sc: ArtistScreen) {
     LaunchedEffect(Unit) { if (sc.fromCover) enter.animateTo(1f, tween(Motion.PAGE_IN, easing = Glide)) }
     val songs = a.songs
     Box(Modifier.fillMaxSize().background(D.bg)) {
-        ArtTop(app, a.albums.first().cover, Modifier.align(Alignment.TopCenter)) { enter.value }
+        ArtTop(app, a.albums.first().cover, Modifier.align(Alignment.TopCenter), photo = ArtistArt.of(a.name)) { enter.value }
         Column(
             Modifier.fillMaxSize().rubber().verticalScroll(sc.scroll)
                 .graphicsLayer {
@@ -296,7 +302,7 @@ fun ListPage(app: AppState, sc: ListScreen) {
                 RowLine(
                     // A menu row's own text is its second line, so the tag goes in by name: passed
                     // positionally it lands in the grey right-hand slot instead of the accent one.
-                    AnnotatedString(it.label), it.right, it.art, lib, spec = it.spec,
+                    AnnotatedString(it.label), it.right, it.art, lib, spec = it.spec, photo = it.photo,
                     titleColor = color,
                     trailing = if (it.toggle != null) ({ Sw(it.toggle) { app.tapRow(sc, k) } }) else null,
                     onLong = it.onLong,

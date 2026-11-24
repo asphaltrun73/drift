@@ -23,6 +23,8 @@ data class Item(
     val swatch: Color? = null,
     val info: Boolean = false,
     val art: Track? = null,           // album art thumbnail (the track's album)
+    /** An artist's own picture, which stands in front of [art] when there is one. */
+    val photo: java.io.File? = null,
     val glyph: Glyph? = null,
     /** The format and quality tag on the right (songs only). */
     val spec: String? = null,

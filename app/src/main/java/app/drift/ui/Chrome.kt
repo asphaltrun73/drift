@@ -383,6 +383,8 @@ fun Kick(s: String, modifier: Modifier = Modifier, color: Color = D.mute) {
 fun RowLine(
     title: AnnotatedString, sub: String?, art: app.drift.data.Track?, lib: app.drift.data.Library,
     right: String? = null, spec: String? = null, titleColor: Color = D.txt,
+    /** An artist's own picture, drawn where the album thumbnail would go. */
+    photo: java.io.File? = null,
     trailing: (@Composable () -> Unit)? = null,
     onLong: (() -> Unit)? = null, onTap: (() -> Unit)?,
 ) {
@@ -391,7 +393,8 @@ fun RowLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.u),
     ) {
-        if (art != null) AlbumArt(lib, art, 42f, Modifier.clip(RoundedCornerShape(6.u)))
+        if (photo != null) PhotoArt(photo, 42f, Modifier.clip(RoundedCornerShape(6.u)))
+        else if (art != null) AlbumArt(lib, art, 42f, Modifier.clip(RoundedCornerShape(6.u)))
         Column(Modifier.weight(1f)) {
             BasicText(title, style = dq(20f, titleColor, track = -0.3f, lh = 1.15f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sub != null) BasicText(sub, style = dq(12f, D.mute, lh = 1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -79,6 +79,8 @@ class FlowCard(
     val key: Long,
     val art: app.drift.data.Track?,
     val image: android.net.Uri?,
+    /** An artist's own picture, when one has been fetched for them. */
+    val photo: java.io.File? = null,
     val title: String,
     val sub: String,
     val onLong: (() -> Unit)? = null,
@@ -287,11 +289,14 @@ private fun CoverFlowBody(app: AppState, sc: CoverScreen, albums: List<FlowCard>
     }
 }
 
-/** A card's face: the cover of one of its songs, or the picture chosen for it. */
+/** A card's face: the artist's own picture, the cover of one of its songs, or the one chosen for it. */
 @Composable
 private fun Face(lib: app.drift.data.Library, card: FlowCard, sizeU: Float, modifier: Modifier = Modifier) {
+    val photo = card.photo
     val image = card.image
-    if (image != null) ImageArt(image, sizeU, modifier) else AlbumArt(lib, card.art, sizeU, modifier)
+    if (photo != null) PhotoArt(photo, sizeU, modifier)
+    else if (image != null) ImageArt(image, sizeU, modifier)
+    else AlbumArt(lib, card.art, sizeU, modifier)
 }
 
 /** One cover with its reflection; once it has turned past edge-on, its black back shows. */

@@ -217,7 +217,7 @@ internal fun EntryCell(app: AppState, e: Entry, onLetter: () -> Unit) {
         is Entry.Header -> Kick(e.text, Modifier.padding(top = 18.u, bottom = 4.u))
         is Entry.Line -> RowLine(
             if (e.name) nameText(e.title, acc.color) else AnnotatedString(e.title),
-            e.sub, e.art, lib, e.right, e.spec,
+            e.sub, e.art, lib, e.right, e.spec, photo = e.photo,
             titleColor = if (e.accent) acc.color else D.txt,
             onLong = e.onLong,
             onTap = e.action,

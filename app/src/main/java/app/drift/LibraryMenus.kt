@@ -36,6 +36,8 @@ sealed interface Entry {
     class Line(
         val title: String, val sub: String?, val accent: Boolean = false,
         val art: Track? = null, val right: String? = null, val name: Boolean = false,
+        /** An artist's own picture, which stands in front of [art] when there is one. */
+        val photo: java.io.File? = null,
         /** The format and quality tag on the right (songs only). */
         val spec: String? = null,
         /** A long press: a song's context menu. */
@@ -84,7 +86,10 @@ fun AppState.pivotEntries(p: Pivot): List<Entry> {
         Pivot.Artists -> {
             val kept = albums.map { it.artist }.toSet()
             grouped(lib.artists.filter { it.name in kept }, { it.name }) { a, _ ->
-                Entry.Line(a.name, plural(a.albums.size, "album") + " · " + plural(a.songs.size, "song"), name = true) { openArtist(a) }
+                Entry.Line(
+                    a.name, plural(a.albums.size, "album") + " · " + plural(a.songs.size, "song"),
+                    name = true, art = a.albums.first().cover, photo = app.drift.ui.ArtistArt.of(a.name),
+                ) { openArtist(a) }
             }
         }
         Pivot.Songs -> grouped(songs, { it.title }) { t, i ->
@@ -182,7 +187,7 @@ fun AppState.searchEntries(q: String): List<Entry> {
     val artists = lib.artists.filter { s in it.name.lowercase() }.take(20)
     val albums = lib.albums.filter { s in it.title.lowercase() }.take(30)
     val songs = lib.songs.filter { s in it.title.lowercase() }.take(80)
-    if (artists.isNotEmpty()) { out += Entry.Header("artists"); artists.forEach { a -> out += Entry.Line(a.name, plural(a.albums.size, "album"), name = true) { openArtist(a) } } }
+    if (artists.isNotEmpty()) { out += Entry.Header("artists"); artists.forEach { a -> out += Entry.Line(a.name, plural(a.albums.size, "album"), name = true, art = a.albums.first().cover, photo = app.drift.ui.ArtistArt.of(a.name)) { openArtist(a) } } }
     if (albums.isNotEmpty()) { out += Entry.Header("albums"); albums.forEach { al -> out += Entry.Line(al.title, al.artist, art = al.cover) { openAlbum(al) } } }
     if (songs.isNotEmpty()) {
         out += Entry.Header("songs")
@@ -205,7 +210,12 @@ fun AppState.shuffleAll() {
 
 internal fun AppState.genreMenu(g: Genre): ListScreen = ListScreen(g.name) {
     listOf(Item("play all", plural(g.songs.size, "song"), glyph = Glyph.Play) { play(g.songs.shuffled(), 0) }) +
-        g.artists.map { a -> Item(a.name, plural(a.albums.size, "album"), chevron = true) { openArtist(a) } }
+        g.artists.map { a ->
+            Item(
+                a.name, plural(a.albums.size, "album"), chevron = true,
+                art = a.albums.first().cover, photo = app.drift.ui.ArtistArt.of(a.name),
+            ) { openArtist(a) }
+        }
 }
 
 internal fun AppState.folderMenu(f: Folder): ListScreen = ListScreen(f.name) {
