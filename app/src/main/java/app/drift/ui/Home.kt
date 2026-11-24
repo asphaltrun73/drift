@@ -72,9 +72,9 @@ import kotlin.random.Random
 
 private const val SHELF_W = 320f
 
-/** The home words: six of them now, so a touch smaller than the mockup's five. */
-private const val WORD_SIZE = 48f
-private const val WORD_GAP = 20f
+/** The home words: seven of them now, so a touch smaller again than the mockup's five. */
+private const val WORD_SIZE = 44f
+private const val WORD_GAP = 17f
 
 /** The play mark in the corner, and how far of it hangs past the right edge (its tip is off-screen). */
 private const val PLAY_D = 174f
@@ -157,6 +157,7 @@ private fun MenuSide(app: AppState, home: HomeScreen) {
                 // Cover flow always carries the accent: it is the one way in that shows the music
                 // itself rather than a list of it.
                 Word("cover flow", null, lit = true) { app.openCover() },
+                Word("artists", lib.artists.size.takeIf { it > 0 }?.toString()) { app.openArtistFlow() },
                 Word("playlists", app.playlists(lib).size.takeIf { it > 0 }?.toString()) { app.openPlaylistFlow() },
                 Word("folders", null) { app.openEntries(EntriesScreen("folders") { app.folderEntries() }) },
                 Word(app.covers.shown(UserLists.MY_LIST), app.lists.size(UserLists.MY_LIST).takeIf { it > 0 }?.toString()) {

@@ -21,7 +21,7 @@ fun duration(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-private fun plural(n: Int, one: String) = "$n $one" + if (n == 1) "" else "s"
+internal fun plural(n: Int, one: String) = "$n $one" + if (n == 1) "" else "s"
 
 /** One row of the music page (or of search results). */
 sealed interface Entry {
@@ -130,10 +130,34 @@ fun AppState.listSheet(name: String) {
     )
 }
 
-/** The folders page: one row per storage volume. */
+/** The folders page: one row per storage volume, each wearing a cover and what is on it. */
 fun AppState.folderEntries(): List<Entry> {
     libraryState()?.let { return it }
-    return library.library.roots.map { f -> Entry.Line(f.name, plural(f.count, "song")) { openList(folderMenu(f)) } }
+    return library.library.roots.map { f ->
+        Entry.Line(f.name, plural(f.count, "song"), art = folderCover(f), spec = folderSpec(f)) { openList(folderMenu(f)) }
+    }
+}
+
+/** The cover a folder wears: its own album's, or the first album of anything under it. */
+internal fun AppState.folderCover(f: Folder): Track? {
+    f.album?.let { id -> library.library.albumById[id]?.cover?.let { return it } }
+    return f.deepFiles.firstOrNull()
+}
+
+/**
+ * What is under a folder, as one tag: the full spec when every song matches ("FLAC 24/96"), the
+ * format alone when they share one, and the commonest with a count of the rest when they don't —
+ * so a folder of mixed rips says so before you open it.
+ */
+internal fun AppState.folderSpec(f: Folder): String? {
+    val files = f.deepFiles
+    if (files.isEmpty()) return null
+    val specs = files.mapTo(LinkedHashSet()) { spec(it) }
+    if (specs.size == 1) return specs.first()
+    val kinds = files.groupingBy { spec(it).substringBefore(' ') }.eachCount()
+    if (kinds.size == 1) return kinds.keys.first()
+    val top = kinds.maxByOrNull { it.value } ?: return null
+    return top.key + " +" + (kinds.size - 1)
 }
 
 /** Smart playlists first (only those with songs), then the device's own playlists. */
@@ -185,12 +209,29 @@ internal fun AppState.genreMenu(g: Genre): ListScreen = ListScreen(g.name) {
 }
 
 internal fun AppState.folderMenu(f: Folder): ListScreen = ListScreen(f.name) {
-    val lib = library.library
     buildList {
-        if (f.files.isNotEmpty()) add(Item("play all", plural(f.files.size, "song"), glyph = Glyph.Play) { play(f.files, 0) })
+        // A folder of folders can be played whole, which is how most rips are filed: one row per
+        // album under one row for the artist.
+        val deep = f.deepFiles
+        if (deep.size > f.files.size) {
+            add(
+                Item(
+                    "play everything here", plural(deep.size, "song") + " · this folder and all under it",
+                    glyph = Glyph.Play,
+                ) { play(deep, 0) }
+            )
+        }
+        if (f.files.isNotEmpty()) {
+            val only = if (f.folders.isEmpty()) "" else " · this folder only"
+            add(Item("play these songs", plural(f.files.size, "song") + only, glyph = Glyph.Play) { play(f.files, 0) })
+        }
         for (d in f.folders) {
-            val art = d.album?.let { lib.albumById[it]?.cover }
-            add(Item(d.name, plural(d.count, "song"), chevron = true, art = art, glyph = Glyph.Folder) { openList(folderMenu(d)) })
+            add(
+                Item(
+                    d.name, plural(d.count, "song"), chevron = true, art = folderCover(d),
+                    glyph = Glyph.Folder, spec = folderSpec(d),
+                ) { openList(folderMenu(d)) }
+            )
         }
         f.files.forEachIndexed { i, t ->
             add(

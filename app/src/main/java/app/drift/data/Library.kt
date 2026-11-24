@@ -74,6 +74,8 @@ class Folder(
     val files: List<Track>,
 ) {
     val count: Int by lazy { files.size + folders.sumOf { it.count } }
+    /** Every song under this folder: the ones in it first, then each subfolder's in turn. */
+    val deepFiles: List<Track> by lazy { files + folders.flatMap { it.deepFiles } }
     /** The album, if every file directly in this folder belongs to one album (used for folder art). */
     val album: Long? by lazy { files.map { it.albumId }.distinct().singleOrNull() }
 }

@@ -120,8 +120,17 @@ class PivotScreen(start: Pivot) : Screen("music") {
     fun go(p: Pivot, dir: Int) { if (p == item) return; shift = dir; shiftSeq++; item = p }
 }
 
-/** Cover flow: the albums in a row, turned away from the front. [pos] is the album in front, fractional. */
-class CoverScreen(val playlists: Boolean = false) : Screen(if (playlists) "playlists" else "cover flow") {
+/** What cover flow stands in its row: albums, artists, or playlists. */
+enum class Flow(val title: String, val none: String) {
+    Albums("cover flow", "no albums yet"),
+    Artists("artists", "no artists yet"),
+    Playlists("playlists", "no playlists yet"),
+}
+
+/** Cover flow: the covers in a row, turned away from the front. [pos] is the one in front, fractional. */
+class CoverScreen(val flow: Flow = Flow.Albums) : Screen(flow.title) {
+    /** The playlist row carries buttons of its own (new, edit); the others don't. */
+    val playlists: Boolean get() = flow == Flow.Playlists
     var pos by androidx.compose.runtime.mutableFloatStateOf(0f)
     /** The album the front cover flew into, while its page is up: the way back zooms into it again. */
     var flewInto by mutableIntStateOf(-1)
@@ -129,7 +138,10 @@ class CoverScreen(val playlists: Boolean = false) : Screen(if (playlists) "playl
     var returning by mutableStateOf(false)
 }
 
-class ArtistScreen(val artist: app.drift.data.Artist) : Screen(artist.name) { val scroll = androidx.compose.foundation.ScrollState(0) }
+/** An artist. [fromCover] is the one cover flow turns into: no card slide, the artwork fading in. */
+class ArtistScreen(val artist: app.drift.data.Artist, val fromCover: Boolean = false) : Screen(artist.name) {
+    val scroll = androidx.compose.foundation.ScrollState(0)
+}
 
 /** An album. [fromCover] is the one cover flow turns into: no card slide, the artwork fading out behind. */
 class AlbumScreen(val album: app.drift.data.Album, val fromCover: Boolean = false) : Screen(album.title) {

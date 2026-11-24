@@ -1,5 +1,7 @@
 package app.drift.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,9 +30,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import app.drift.AppState
 import app.drift.Entry
@@ -60,27 +59,46 @@ import app.drift.spec
 
 /* Artist, album, list, settings and search pages. */
 
-// ------------------------------------------------------------------------------------ hero
+// ------------------------------------------------------------------------------------ the artwork
 
-/** The top of an artist or album page: the cover blurred and darkened behind, a back button, a kicker. */
+/** The artwork across the top of an album or artist page: a full-width square. */
+private const val ART = 360f
+
+/**
+ * Where a cover lands when cover flow turns it over: the artwork itself showing faintly from the
+ * top edge and fading away into the black by the middle of the screen, the words and the songs
+ * scrolling over it while it stays where it is.
+ *
+ * Every album and artist page wears it now, whichever way it was reached. What used to be here was
+ * a blurred, darkened panel of the same cover with the words on top — the one corner of Drift that
+ * still looked like a stock music app, and the only page that did not match the one cover flow
+ * opens.
+ */
 @Composable
-private fun Hero(app: AppState, art: Track, kicker: String, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(210.u).clipToBounds()) {
-        AlbumArt(app.library.library, art, 400f, Modifier.align(Alignment.Center).requiredSize(400.u).blur(18.u))
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
-        Row(Modifier.padding(start = 16.u, top = 12.u), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.u)) {
-            Box(Modifier.size(34.u).clip(RoundedCornerShape(10.u)).background(D.ink2).tap { app.back() }, contentAlignment = Alignment.Center) {
-                Icon(Line.Back, D.txt, 1f)
-            }
-            Kick(kicker, color = D.soft)
-        }
-        Box(Modifier.align(Alignment.BottomStart).padding(start = 16.u, end = 16.u, bottom = 14.u)) { content() }
-    }
+private fun ArtTop(app: AppState, art: Track, modifier: Modifier = Modifier, fade: () -> Float) {
+    AlbumArt(
+        app.library.library, art, ART,
+        modifier
+            .graphicsLayer { alpha = 0.32f * fade() }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent, 0.25f to Color.Black.copy(alpha = 0.35f),
+                        0.6f to Color.Black.copy(alpha = 0.82f), 0.85f to Color.Black, 1f to Color.Black,
+                    )
+                )
+            },
+    )
 }
 
+/** Where the words start: far enough down the artwork that the cover is still a cover. */
+private const val ART_WORDS = ART - 118f
+
+/** The row of buttons under the words: play, shuffle, pin. */
 @Composable
 private fun Actions(content: @Composable () -> Unit) {
-    Row(Modifier.padding(start = 16.u, end = 16.u, top = 12.u, bottom = 4.u), horizontalArrangement = Arrangement.spacedBy(8.u)) { content() }
+    Row(Modifier.padding(top = 12.u), horizontalArrangement = Arrangement.spacedBy(8.u)) { content() }
 }
 
 // ------------------------------------------------------------------------------------ artist
@@ -90,31 +108,54 @@ fun ArtistPage(app: AppState, sc: ArtistScreen) {
     val a = sc.artist
     val acc = accent()
     val lib = app.library.library
-    Column(Modifier.fillMaxSize().rubber().verticalScroll(sc.scroll).padding(bottom = 80.u)) {
-        Hero(app, a.albums.first().cover, "artist") {
-            Column {
-                BasicText(nameText(a.name.lowercase(), acc.color), style = dq(30f, D.txt, track = -0.6f, lh = 1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                BasicText("${a.albums.size} album${if (a.albums.size > 1) "s" else ""} · ${a.songs.size} songs", Modifier.padding(top = 4.u), style = dq(12.5f, D.soft, lh = 1.3f))
-            }
-        }
-        Actions {
-            Pill("Play all", Line.Play, primary = true, iconScale = 0.55f) { app.play(a.songs, 0) }
-            Pill("Shuffle", Line.Shuffle, primary = false, iconScale = 0.8f) { if (!app.prefs.shuffle) app.toggleShuffle(); app.play(a.songs.shuffled(), 0) }
-            val pinned = app.isPinned(a)
-            Pill(if (pinned) "Pinned" else "Pin", Line.Pin, primary = pinned) { app.togglePin(a) }
-        }
-        Kick("albums", Modifier.padding(start = 16.u, top = 14.u, bottom = 8.u))
-        Column(Modifier.padding(horizontal = 16.u)) {
-            a.albums.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.u)) {
-                    for (al in row) {
-                        Column(Modifier.weight(1f).padding(bottom = 12.u).tap { app.openAlbum(al) }) {
-                            AlbumArtFill(lib, al.cover, Modifier.clip(RoundedCornerShape(8.u)))
-                            BasicText(al.title, Modifier.padding(top = 5.u), style = dq(13f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            BasicText(if (al.year > 0) al.year.toString() else " ", style = dq(11.5f, D.mute, lh = 1.2f), maxLines = 1)
-                        }
+    // Flown into from the artist row, the page arrives out of the black the turning cover left
+    // behind; reached any other way, the card slide is the transition and nothing else moves.
+    val enter = remember { Animatable(if (sc.fromCover) 0f else 1f) }
+    LaunchedEffect(Unit) { if (sc.fromCover) enter.animateTo(1f, tween(Motion.PAGE_IN, easing = Glide)) }
+    val songs = a.songs
+    Box(Modifier.fillMaxSize().background(D.bg)) {
+        ArtTop(app, a.albums.first().cover, Modifier.align(Alignment.TopCenter)) { enter.value }
+        Column(
+            Modifier.fillMaxSize().rubber().verticalScroll(sc.scroll)
+                .graphicsLayer {
+                    alpha = enter.value
+                    translationY = (1f - enter.value) * 26f * size.height / 640f
+                }
+                .padding(bottom = 90.u),
+        ) {
+            Spacer(Modifier.height(ART_WORDS.u))
+            Column(Modifier.padding(horizontal = 16.u)) {
+                BasicText(
+                    nameText(a.name.lowercase(), acc.color),
+                    style = dq(30f, D.txt, track = -0.6f, lh = 1.05f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                BasicText(
+                    "${a.albums.size} album${if (a.albums.size > 1) "s" else ""} · ${songs.size} songs",
+                    Modifier.padding(top = 3.u), style = dq(12f, D.mute, lh = 1.3f), maxLines = 1,
+                )
+                Actions {
+                    Pill("Play all", Line.Play, primary = true, iconScale = 0.55f) { app.play(songs, 0) }
+                    Pill("Shuffle", Line.Shuffle, primary = false, iconScale = 0.8f) {
+                        if (!app.prefs.shuffle) app.toggleShuffle()
+                        app.play(songs.shuffled(), 0)
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    val pinned = app.isPinned(a)
+                    Pill(if (pinned) "Pinned" else "Pin", Line.Pin, primary = pinned) { app.togglePin(a) }
+                }
+            }
+            Kick("albums", Modifier.padding(start = 16.u, top = 18.u, bottom = 8.u))
+            Column(Modifier.padding(horizontal = 16.u)) {
+                a.albums.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.u)) {
+                        for (al in row) {
+                            Column(Modifier.weight(1f).padding(bottom = 12.u).tap { app.openAlbum(al) }) {
+                                AlbumArtFill(lib, al.cover, Modifier.clip(RoundedCornerShape(8.u)))
+                                BasicText(al.title, Modifier.padding(top = 5.u), style = dq(13f, D.txt, lh = 1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                BasicText(if (al.year > 0) al.year.toString() else " ", style = dq(11.5f, D.mute, lh = 1.2f), maxLines = 1)
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
@@ -128,41 +169,52 @@ fun AlbumPage(app: AppState, sc: AlbumScreen) {
     val acc = accent()
     val al = sc.album
     val lib = app.library.library
-    val cur = app.player.current
-    val minutes = Math.round(al.tracks.sumOf { it.durationMs } / 60_000.0)
     val multiDisc = remember(al) { al.tracks.map { it.disc }.distinct().size > 1 }
-    LazyColumn(Modifier.fillMaxSize().rubber(), state = sc.scroll, contentPadding = PaddingValues(bottom = 80.u)) {
-        item(key = "head") {
-            Column {
-                Hero(app, al.cover, "album") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.u), verticalAlignment = Alignment.Bottom) {
-                        AlbumArt(lib, al.cover, 128f, Modifier.clip(RoundedCornerShape(10.u)))
-                        Column(Modifier.padding(bottom = 2.u)) {
-                            BasicText(al.title.lowercase(), style = dq(30f, D.txt, track = -0.6f, lh = 1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            BasicText(
-                                al.artist, Modifier.padding(top = 4.u).tap { lib.artists.firstOrNull { it.name == al.artist }?.let { app.openArtist(it) } },
-                                style = dq(12.5f, D.soft, lh = 1.3f).copy(textDecoration = TextDecoration.Underline), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            val meta = listOfNotNull(al.year.takeIf { it > 0 }?.toString(), al.genre.takeIf { it != LibraryBuilder.UNKNOWN_GENRE }, "$minutes min")
-                            BasicText(meta.joinToString(" · "), Modifier.padding(top = 4.u), style = dq(12.5f, D.soft, lh = 1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            BasicText(
-                                app.albumFormat(al),
-                                Modifier.padding(top = 6.u).clip(RoundedCornerShape(6.u)).background(acc.color.copy(alpha = 0.16f)).padding(horizontal = 7.u, vertical = 3.u),
-                                style = dq(11f, acc.color, track = 0.7f), maxLines = 1,
-                            )
+    val minutes = Math.round(al.tracks.sumOf { it.durationMs } / 60_000.0)
+    val enter = remember { Animatable(if (sc.fromCover) 0f else 1f) }
+    LaunchedEffect(Unit) { if (sc.fromCover) enter.animateTo(1f, tween(Motion.PAGE_IN, easing = Glide)) }
+
+    Box(Modifier.fillMaxSize().background(D.bg)) {
+        ArtTop(app, al.cover, Modifier.align(Alignment.TopCenter)) { enter.value }
+        LazyColumn(
+            Modifier.fillMaxSize().rubber().graphicsLayer {
+                alpha = enter.value
+                translationY = (1f - enter.value) * 26f * size.height / 640f
+            },
+            state = sc.scroll,
+            contentPadding = PaddingValues(top = ART_WORDS.u, bottom = 90.u),
+        ) {
+            item(key = "head") {
+                Column(Modifier.padding(start = 16.u, end = 16.u, bottom = 10.u)) {
+                    BasicText(al.title.lowercase(), style = dq(30f, D.txt, track = -0.6f, lh = 1.05f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    BasicText(
+                        al.artist,
+                        Modifier.padding(top = 4.u).tap { lib.artists.firstOrNull { x -> x.name == al.artist }?.let { app.openArtist(it) } },
+                        style = dq(13.5f, D.soft, lh = 1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    val meta = listOfNotNull(
+                        al.year.takeIf { it > 0 }?.toString(),
+                        al.genre.takeIf { it != LibraryBuilder.UNKNOWN_GENRE },
+                        "${al.tracks.size} song" + if (al.tracks.size == 1) "" else "s", "$minutes min",
+                    )
+                    BasicText(meta.joinToString(" · "), Modifier.padding(top = 3.u), style = dq(12f, D.mute, lh = 1.3f), maxLines = 1)
+                    Actions {
+                        Pill("Play", Line.Play, primary = true, iconScale = 0.55f) { app.play(al.tracks, 0) }
+                        Pill("Shuffle", Line.Shuffle, primary = false, iconScale = 0.8f) {
+                            if (!app.prefs.shuffle) app.toggleShuffle()
+                            app.play(al.tracks.shuffled(), 0)
                         }
+                        val pinned = app.isPinned(al)
+                        Pill(if (pinned) "Pinned" else "Pin", Line.Pin, primary = pinned) { app.togglePin(al) }
                     }
+                    BasicText(
+                        app.albumFormat(al), Modifier.padding(top = 12.u),
+                        style = mt(11f, acc.color, 700, track = 1f), maxLines = 1,
+                    )
                 }
-                Actions {
-                    Pill("Play", Line.Play, primary = true, iconScale = 0.55f) { app.play(al.tracks, 0) }
-                    Pill("Shuffle", Line.Shuffle, primary = false, iconScale = 0.8f) { if (!app.prefs.shuffle) app.toggleShuffle(); app.play(al.tracks.shuffled(), 0) }
-                    val pinned = app.isPinned(al)
-                    Pill(if (pinned) "Pinned" else "Pin", Line.Pin, primary = pinned) { app.togglePin(al) }
-                }
-                Spacer(Modifier.height(4.u))
             }
+            items(al.tracks.size) { i -> AlbumTrackRow(app, al, i, multiDisc) }
         }
-        items(al.tracks.size) { i -> AlbumTrackRow(app, al, i, multiDisc) }
     }
 }
 

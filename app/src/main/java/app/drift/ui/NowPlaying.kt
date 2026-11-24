@@ -527,7 +527,18 @@ private fun Press(d: Float, g: Glyphs, color: Color, scale: Float, onTap: () -> 
 
 // ------------------------------------------------------------------------------------ seek
 
-/** The bar: touch anywhere on it to seek, and the times underneath it. */
+/**
+ * The bar: touch anywhere on it to seek, and the times underneath it.
+ *
+ * Precise seek: a drag moves the song by the finger's own travel rather than jumping to where it
+ * landed, and drawing the finger away from the bar slows that travel down — a quarter of it a
+ * finger's width out, a sixteenth further still — so a one-second edit is as easy to find on a
+ * nine-minute song as a one-minute one. The elapsed time counts tenths while a drag is on.
+ *
+ * Between the two times sits the A–B mark: a tap for A, another for B, and the stretch between them
+ * goes round until a third tap (or a long press) lets the song run on. Both marks are drawn on the
+ * bar, with the stretch lit between them.
+ */
 @Composable
 private fun Seek(app: AppState, modifier: Modifier = Modifier) {
     val acc = accent()
@@ -543,9 +554,12 @@ private fun Seek(app: AppState, modifier: Modifier = Modifier) {
     }
     val dur = app.player.durationMs.takeIf { it > 0 } ?: t.durationMs
     var dragFrac by remember { mutableStateOf<Float?>(null) }
+    /** 1, a quarter or a sixteenth: how much of the finger's travel the song is taking. */
+    var rate by remember { mutableFloatStateOf(1f) }
     val frac = dragFrac ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
     val shown = dragFrac?.let { (it * dur).toLong() } ?: pos
     val uPx = with(LocalDensity.current) { 1.u.toPx() }
+    val marked = app.abTrack == t.id
     Column(modifier) {
         Box(
             Modifier.fillMaxWidth().height(22.u)
@@ -554,16 +568,28 @@ private fun Seek(app: AppState, modifier: Modifier = Modifier) {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (Hold.refuse()) return@awaitEachGesture
                         down.consume()
-                        dragFrac = (down.position.x / size.width).coerceIn(0f, 1f)
+                        var f = (down.position.x / size.width).coerceIn(0f, 1f)
+                        dragFrac = f
+                        rate = 1f
                         while (true) {
                             val ev = awaitPointerEvent()
                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                             if (!c.pressed) break
                             c.consume()
-                            dragFrac = (c.position.x / size.width).coerceIn(0f, 1f)
+                            // How far the finger has strayed from the bar sets how fine it is.
+                            val away = abs(c.position.y - down.position.y)
+                            rate = when {
+                                away < 34f * uPx -> 1f
+                                away < 84f * uPx -> 0.25f
+                                else -> 0.0625f
+                            }
+                            f = (f + (c.position.x - c.previousPosition.x) / size.width * rate)
+                                .coerceIn(0f, 1f)
+                            dragFrac = f
                         }
-                        dragFrac?.let { app.player.seekTo((it * dur).toLong()) }
+                        app.player.seekTo((f * dur).toLong())
                         dragFrac = null
+                        rate = 1f
                         seq++
                     }
                 },
@@ -573,15 +599,51 @@ private fun Seek(app: AppState, modifier: Modifier = Modifier) {
                 val h = 4f * uPx
                 val y = (size.height - h) / 2f
                 drawRoundRect(Color(0xFF2A2A2A), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
+                // The A–B marks go under the played part, so the bar still reads as a bar.
+                if (marked && dur > 0) {
+                    val a = size.width * (app.abA.toFloat() / dur).coerceIn(0f, 1f)
+                    val b = if (app.abLooping) size.width * (app.abB.toFloat() / dur).coerceIn(0f, 1f) else a
+                    val tall = Size(2f * uPx, h + 8f * uPx)
+                    if (b > a) drawRect(acc.color.copy(alpha = 0.3f), Offset(a, y - 4f * uPx), Size(b - a, h + 8f * uPx))
+                    drawRect(acc.color, Offset(a - uPx, y - 4f * uPx), tall)
+                    if (b > a) drawRect(acc.color, Offset(b - uPx, y - 4f * uPx), tall)
+                }
                 val w = size.width * frac
                 drawRoundRect(acc.color, Offset(0f, y), Size(w, h), CornerRadius(h / 2))
-                drawCircle(acc.color, 7f * uPx, Offset(w, size.height / 2f))
+                drawCircle(acc.color, (if (dragFrac != null) 9f else 7f) * uPx, Offset(w, size.height / 2f))
             }
         }
-        Row(Modifier.fillMaxWidth()) {
-            BasicText(duration(shown), style = mt(11.5f, D.mute).copy(fontFeatureSettings = "tnum"))
-            Box(Modifier.weight(1f))
-            BasicText("-" + duration((dur - shown).coerceAtLeast(0)), style = mt(11.5f, D.mute).copy(fontFeatureSettings = "tnum"))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                if (dragFrac != null) tenths(shown) else duration(shown),
+                style = mt(11.5f, if (dragFrac != null) acc.color else D.mute).copy(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+            )
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                if (dragFrac != null) {
+                    // Mid-drag the middle says how fine the drag is rather than offering a mark.
+                    BasicText(
+                        if (rate == 1f) "SEEK" else "FINE ×" + (1f / rate).toInt(),
+                        style = mt(10f, acc.color, 700, track = 1.4f), maxLines = 1,
+                    )
+                } else {
+                    BasicText(
+                        if (!marked) "A–B" else if (app.abLooping) "A–B ON" else "SET B",
+                        Modifier.tapHold({ app.markAb() }, { app.stopAb() }).padding(horizontal = 12.u, vertical = 2.u),
+                        style = mt(10f, if (marked) acc.color else D.off, 700, track = 1.4f), maxLines = 1,
+                    )
+                }
+            }
+            BasicText(
+                "-" + duration((dur - shown).coerceAtLeast(0)),
+                style = mt(11.5f, D.mute).copy(fontFeatureSettings = "tnum"), maxLines = 1,
+            )
         }
     }
+}
+
+/** "1:23.4": while a drag is on, the tenth of a second is the whole point of it. */
+private fun tenths(ms: Long): String {
+    val s = (ms / 1000).toInt()
+    return "%d:%02d.%d".format(s / 60, s % 60, (ms % 1000) / 100)
 }

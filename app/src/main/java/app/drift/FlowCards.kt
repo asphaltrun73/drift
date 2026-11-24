@@ -25,6 +25,22 @@ fun AppState.albumCards(): List<FlowCard> = library.library.albums
     }
 }
 
+/**
+ * Artists, in the same row: each one wears the cover of its first album, because an artist has no
+ * picture of its own and the music is the picture.
+ */
+fun AppState.artistCards(): List<FlowCard> = library.library.artists
+    .filter { a -> quality == Quality.All || a.songs.any { keeps(it) } }
+    .map { a ->
+        FlowCard(
+            key = a.name.hashCode().toLong(),
+            art = a.albums.first().cover,
+            image = null,
+            title = a.name,
+            sub = plural(a.albums.size, "album") + " · " + plural(a.songs.size, "song"),
+        ) { openArtistFromCover(a) }
+    }
+
 fun AppState.playlistCards(): List<FlowCard> {
     val lib = library.library
     covers.version.intValue          // rebuild when a cover is chosen

@@ -182,9 +182,9 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         if (sheet != null) { sheet = null; return true }
         if (jumpOpen) { jumpOpen = false; return true }
         if (npOpen && npQueue) { npQueue = false; return true }
-        // Leaving an album cover flow turned into: no slide, the cover turns back instead.
+        // Leaving a page cover flow turned into: no slide, the cover turns back instead.
         val top = nav.top
-        if (top is AlbumScreen && top.fromCover) {
+        if ((top is AlbumScreen && top.fromCover) || (top is ArtistScreen && top.fromCover)) {
             (nav.below as? app.drift.nav.CoverScreen)?.returning = true
             return nav.pop(instant = true)
         }
@@ -205,8 +205,9 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     }
 
     fun openPivot(p: Pivot) = open(PivotScreen(p))
-    fun openCover() = open(app.drift.nav.CoverScreen())
-    fun openPlaylistFlow() = open(app.drift.nav.CoverScreen(playlists = true))
+    fun openCover() = open(app.drift.nav.CoverScreen(app.drift.nav.Flow.Albums))
+    fun openArtistFlow() = open(app.drift.nav.CoverScreen(app.drift.nav.Flow.Artists))
+    fun openPlaylistFlow() = open(app.drift.nav.CoverScreen(app.drift.nav.Flow.Playlists))
 
     /**
      * The album a cover flew into: it goes up with no slide of its own, because the cover turning
@@ -217,6 +218,13 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         barOpen = false; jumpOpen = false; sheet = null; ask = null
         nav.push(AlbumScreen(al, fromCover = true), instant = true)
     }
+    /** The artist a cover flew into: the turning cover is the transition, as it is for an album. */
+    fun openArtistFromCover(a: app.drift.data.Artist) {
+        if (app.drift.hold.Hold.refuse() || nav.busy) return
+        barOpen = false; jumpOpen = false; sheet = null; ask = null
+        nav.push(ArtistScreen(a, fromCover = true), instant = true)
+    }
+
     fun openArtist(a: app.drift.data.Artist) = open(ArtistScreen(a))
     fun openAlbum(al: app.drift.data.Album) = open(AlbumScreen(al))
     fun openSearch() = open(SearchScreen())
@@ -290,6 +298,65 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         player.setRepeat(prefs.repeat)
     }
 
+    // ---------------------------------------------------------------- A–B repeat
+
+    /** The song the marks belong to, so they go with it rather than following the next one. */
+    var abTrack by mutableStateOf<Long?>(null)
+        private set
+    var abA by androidx.compose.runtime.mutableLongStateOf(0L)
+        private set
+    var abB by androidx.compose.runtime.mutableLongStateOf(0L)
+        private set
+
+    /** Both marks are down: the stretch between them is going round. */
+    val abLooping: Boolean get() = abTrack != null && abB > abA
+
+    private var abJob: Job? = null
+
+    /**
+     * One tap puts A where the song is, the next puts B and the stretch starts going round, a third
+     * lets the song run on. The loop is watched a dozen times a second and sent back to A the
+     * moment it passes B, so a single phrase holds — and it keeps holding with the screen off,
+     * because it is the position that is watched and not the page.
+     */
+    fun markAb() {
+        val t = player.current ?: return
+        val at = player.position
+        when {
+            abTrack != t.id -> {
+                stopAb()
+                abTrack = t.id; abA = at
+                showToast("A set — tap again for B")
+            }
+            !abLooping -> {
+                if (at <= abA + 250L) { showToast("B has to come after A"); return }
+                abB = at
+                watchAb()
+                showToast("A–B repeat on")
+            }
+            else -> { stopAb(); showToast("A–B repeat off") }
+        }
+    }
+
+    /** Takes both marks off, and the watcher with them. */
+    fun stopAb() {
+        abJob?.cancel(); abJob = null
+        abTrack = null; abA = 0L; abB = 0L
+    }
+
+    private fun watchAb() {
+        abJob?.cancel()
+        abJob = scope.launch {
+            while (true) {
+                delay(80)
+                if (!abLooping) break
+                // The marks are one song's: the next song is not the one they were set in.
+                if (player.current?.id != abTrack) { stopAb(); break }
+                if (player.position >= abB) player.seekTo(abA)
+            }
+        }
+    }
+
     /** The star on Now Playing: a loved song is rated 5 (it then appears in Top Rated). */
     fun toggleLoved() { val t = player.current ?: return; ratings.set(t, if (ratings.get(t) >= 4) 0 else 5) }
 
@@ -324,6 +391,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
     /** Play [songs] from [index] (honouring Shuffle and Repeat) and show Now Playing. */
     fun play(songs: List<Track>, index: Int) {
         val first = songs.getOrNull(index) ?: return
+        stopAb()
         // Media3 has no DSD decoder: a .dsf would play silence and race to its end, so Drift says so
         // rather than pretending, and keeps DSD out of the queue instead of stumbling into it later.
         if (isDsd(first)) {
