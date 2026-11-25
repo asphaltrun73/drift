@@ -357,6 +357,56 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         }
     }
 
+    // ---------------------------------------------------------------- ride volume
+
+    /** Lit: the volume has been taken over, and the level it was at is being kept for afterwards. */
+    val rideOn: Boolean get() = prefs.ridePrev >= 0
+
+    private val audioManager: android.media.AudioManager?
+        get() = appContext.getSystemService(android.media.AudioManager::class.java)
+
+    /**
+     * The bike mark on Now Playing. On, the volume goes to the one set on the knob; off, it goes
+     * back to whatever it was before — not to any remembered level of its own, because the point is
+     * that nothing about the way you were listening is lost by using it.
+     *
+     * Android keeps a volume per output, so this takes and gives back the one in use at the time:
+     * press it with the headphones in and it is the headphone volume that moves.
+     */
+    fun toggleRide() {
+        val am = audioManager ?: return
+        val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        if (max <= 0) return
+        if (rideOn) {
+            val back = prefs.ridePrev.coerceIn(0, max)
+            prefs.ridePrev = -1
+            setMusicVolume(back)
+            showToast("volume back where it was")
+        } else {
+            prefs.ridePrev = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+            applyRide()
+            showToast("ride volume " + prefs.rideVolume)
+        }
+    }
+
+    /** Puts the ride level on the output: also called when the knob turns while the bike is lit. */
+    fun applyRide() {
+        val am = audioManager ?: return
+        val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        if (max <= 0) return
+        // The knob reads 0–100; the hardware has a few dozen steps, so this lands on the nearest.
+        setMusicVolume(Math.round(prefs.rideVolume / 100f * max))
+    }
+
+    private fun setMusicVolume(index: Int) {
+        val am = audioManager ?: return
+        // Refused while Do Not Disturb has a hold on the stream: the toggle is not worth a crash.
+        runCatching { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, index, 0) }
+            .onFailure { android.util.Log.w("Drift", "volume refused", it) }
+    }
+
+    fun openRide() = open(app.drift.nav.RideScreen())
+
     /** The star on Now Playing: a loved song is rated 5 (it then appears in Top Rated). */
     fun toggleLoved() { val t = player.current ?: return; ratings.set(t, if (ratings.get(t) >= 4) 0 else 5) }
 
@@ -456,6 +506,7 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         Item("pure", if (prefs.pure) "nothing in the way" else "off", chevron = true) { openList(pureMenu()) },
         Item("cue sheets", cueSummary(), chevron = true) { openList(cueMenu()) },
         Item("now playing colour", app.drift.ui.ArtAccent.modeName(prefs.npAccent), chevron = true) { openList(npColourMenu()) },
+        Item("ride volume", rideSummary(), chevron = true) { openRide() },
         Item("shuffle", onOff(prefs.shuffle), toggle = prefs.shuffle) { toggleShuffle() },
         Item("repeat", when (prefs.repeat) { "All" -> "repeat all"; "One" -> "repeat one"; else -> "off" }) { cycleRepeat() },
         Item("hold switch", onOff(prefs.holdSwitch), chevron = true) { openList(holdMenu()) },
@@ -464,6 +515,9 @@ class AppState(context: Context, private val scope: CoroutineScope) {
         Item("refresh library", "read the music folders again") { library.refresh(); app.drift.ui.ArtCache.clearMisses(); showToast("Refreshing library") },
         Item("about", versionName, chevron = true) { openList(aboutMenu()) },
     )
+
+    private fun rideSummary(): String =
+        if (rideOn) prefs.rideVolume.toString() + " · riding now" else prefs.rideVolume.toString() + " · for the bike"
 
     /** Where Now Playing takes its accent from, song by song. */
     private fun npColourMenu(): ListScreen = ListScreen("now playing colour") {

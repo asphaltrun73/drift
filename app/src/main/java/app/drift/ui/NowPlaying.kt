@@ -503,11 +503,12 @@ private fun Transport(app: AppState, modifier: Modifier) {
     val repeat = app.prefs.repeat
     // Shuffle and repeat sit where the skips used to be, either side of the play mark, and the
     // space out at the edges is left open.
-    Row(
-        modifier,
+    Box(modifier) {
+      Row(
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.u, Alignment.CenterHorizontally),
-    ) {
+      ) {
         Press(50f, Ico.Shuffle, if (shuffle) acc.color else D.soft, 1.15f) { app.toggleShuffle() }
         // No skip buttons: throwing the artwork sideways does that, so the space either side of the
         // play mark is left open.
@@ -516,13 +517,20 @@ private fun Transport(app: AppState, modifier: Modifier) {
             Press(50f, Ico.Repeat, if (repeat != "Off") acc.color else D.soft, 1.15f) { app.cycleRepeat() }
             if (repeat == "One") BasicText("1", Modifier.offset(x = 13.u, y = 11.u), style = mt(9f, acc.color, 700))
         }
+      }
+      // The bike goes in the open space beyond repeat rather than in the row, so the three marks
+      // that were here keep the middle of the screen to themselves: nothing moves to make room.
+      Press(
+        50f, Ico.Bike, if (app.rideOn) acc.color else D.soft, 1.3f,
+        Modifier.align(Alignment.CenterEnd),
+      ) { app.toggleRide() }
     }
 }
 
 /** A plain glyph you can press: no circle around it, just the mark and room for a finger. */
 @Composable
-private fun Press(d: Float, g: Glyphs, color: Color, scale: Float, onTap: () -> Unit) {
-    Box(Modifier.size(d.u).tap(onTap), contentAlignment = Alignment.Center) { Icon(g, color, scale) }
+private fun Press(d: Float, g: Glyphs, color: Color, scale: Float, modifier: Modifier = Modifier, onTap: () -> Unit) {
+    Box(modifier.size(d.u).tap(onTap), contentAlignment = Alignment.Center) { Icon(g, color, scale) }
 }
 
 // ------------------------------------------------------------------------------------ seek

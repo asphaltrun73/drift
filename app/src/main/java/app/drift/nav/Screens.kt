@@ -168,6 +168,9 @@ class SearchScreen : Screen("search") {
 class NowPlayingScreen : Screen("now playing")
 
 /** The equalizer, as a page. */
+/** The knob that sets the volume to ride at. */
+class RideScreen : Screen("ride volume")
+
 class EqScreen : Screen("equalizer") {
     /** Band selected on the graph (its knobs show in parametric mode). */
     var band by mutableIntStateOf(4)

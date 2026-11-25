@@ -116,6 +116,16 @@ object Ico {
     val Eq = Glyphs(18f, 14f, IconPart("M3 1v12M9 1v12M15 1v12", 1.4f), IconPart("M1 9h4M7 4h4M13 7h4", 2.6f))
     /** The handle you drag a queue row by. */
     val Grip = Glyphs(18f, 12f, IconPart("M1 2h16M1 6h16M1 10h16", 1.6f))
+    /**
+     * A sportbike from the side: two wheels, the tail up at the back, the nose down over the forks.
+     * Drawn in the same thin stroke as the shuffle and repeat marks it sits beside.
+     */
+    val Bike = Glyphs(20f, 13f,
+        IconPart("M0.9 9.3a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0z", 1.5f),
+        IconPart("M13.7 9.3a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0z", 1.5f),
+        IconPart("M3.6 9.3L6.4 5.2L11 4.4L13.8 5.8L16.4 9.3", 1.8f),
+        IconPart("M6.4 5.2L4.3 3.6M13.8 5.8L16.2 3.5", 1.8f),
+    )
     val Album = Glyphs(16f, 16f, IconPart("M1.5 1.5h13v13h-13z", 1.6f), IconPart("M5.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z", 1.6f))
 }
 

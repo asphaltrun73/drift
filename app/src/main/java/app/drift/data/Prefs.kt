@@ -28,6 +28,14 @@ class Prefs(context: Context) {
     var pureGaveBack by bool("pure_gave_back", false)
     /** ReplayGain: "off", "track" or "album". Off by default — it is the listener's call. */
     var replayGain by string("replay_gain", "off")
+    /** The one level the bike is loud enough for, 0–100. Set on the knob, used by the bike mark. */
+    var rideVolume by int("ride_volume", 65)
+    /**
+     * The volume as it was before ride mode took it over, or -1 when ride mode is off — which is
+     * also how Drift knows the bike is lit. It is kept rather than held in memory so that the
+     * volume still comes back after the app is killed with the bike on.
+     */
+    var ridePrev by int("ride_prev", -1)
     /** Recently played album ids, newest first, comma-separated (the hub's history tiles). */
     var history by string("history", "")
 

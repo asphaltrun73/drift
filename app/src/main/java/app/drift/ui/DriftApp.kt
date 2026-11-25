@@ -220,6 +220,7 @@ private fun PageContent(app: AppState, s: Screen) {
         is SettingsScreen -> SettingsPage(app, s)
         is NowPlayingScreen -> NowPlayingPage(app)
         is EqScreen -> EqPage(app, s)
+        is app.drift.nav.RideScreen -> RidePage(app, s)
     }
 }
 
